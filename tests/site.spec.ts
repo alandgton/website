@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { HOME_PROFILE_CONFIG } from '../src/sites/home/config/home.config';
 import { trackRuntimeErrors } from './helpers';
 
 test.describe('alanton.at — Landing, Home & Document Titles', () => {
@@ -144,19 +143,12 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     const profile = page.getByRole('region', { name: 'Profile' });
     await expect(profile.getByRole('img', { name: 'Alan Ton portrait placeholder' })).toBeVisible();
     await expect(profile.getByRole('heading', { name: 'Alan Ton' })).toBeVisible();
-    await expect(profile.getByText('Software Engineer in NYC')).toBeVisible();
+    await expect(profile.getByText('Based in NYC')).toBeVisible();
+    await expect(profile.getByRole('link')).toHaveCount(0);
 
-    for (const social of HOME_PROFILE_CONFIG.socialLinks) {
-      const link = profile.getByRole('link', { name: social.label });
-      await expect(link).toHaveAttribute('href', social.href);
-      if (!social.isPlaceholder) {
-        await expect(link).toHaveAttribute('target', '_blank');
-      }
-    }
-
-    // No WIP placeholder, hobbies, Garden Leave copy, or map SVG on /home/
+    // No WIP placeholder, hobbies, Garden Leave copy, social links, or map SVG on /home/
     const bodyText = await page.locator('main').innerText();
-    expect(bodyText).not.toMatch(/Work in Progress|Garden Leave|guitar|snowboard|scuba/i);
+    expect(bodyText).not.toMatch(/Work in Progress|Garden Leave|guitar|snowboard|scuba|LinkedIn|Instagram/i);
     await expect(page.locator('main svg[role="img"]')).toHaveCount(0);
 
     const hasOverflow = await page.evaluate(
@@ -177,17 +169,13 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     const profile = page.getByRole('region', { name: 'Profile' });
     const profileBox = await profile.boundingBox();
     const avatarBox = await profile.getByRole('img', { name: 'Alan Ton portrait placeholder' }).boundingBox();
-    const linksBox = await profile.getByRole('navigation', { name: 'Social links' }).boundingBox();
     expect(headerBox).not.toBeNull();
     expect(profileBox).not.toBeNull();
     expect(avatarBox).not.toBeNull();
-    expect(linksBox).not.toBeNull();
     // Profile pill sits cleanly below the header near the top of the viewport, leaving space below
     expect(profileBox!.y).toBeGreaterThan(headerBox!.y + headerBox!.height);
     expect(profileBox!.y - (headerBox!.y + headerBox!.height)).toBeLessThan(40);
-    // On sm+ desktop viewports, social links sit beside the identity block without overlapping
-    expect(avatarBox!.x + avatarBox!.width).toBeLessThan(linksBox!.x);
-    expect(Math.abs((avatarBox!.y + avatarBox!.height / 2) - (linksBox!.y + linksBox!.height / 2))).toBeLessThan(8);
+    await expect(profile.getByRole('navigation', { name: 'Social links' })).toHaveCount(0);
 
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
