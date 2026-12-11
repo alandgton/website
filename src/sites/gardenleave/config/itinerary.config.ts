@@ -96,12 +96,10 @@ export const ITINERARY_STOPS: ItineraryStopInput[] = [
   { startDate: '2026-12-18', endDate: '2026-12-20', city: 'Sapporo', transport: 'Drive', booked: true },
   { startDate: '2026-12-20', endDate: '2026-12-27', city: 'Tokyo', transport: 'Flight', booked: true },
   { startDate: '2026-12-27', endDate: '2027-01-02', city: 'LA', transport: 'Flight', booked: true },
-  { startDate: '2027-01-02', endDate: '2027-01-16', city: 'NYC', transport: 'Flight', booked: true },
-  { startDate: '2027-01-16', endDate: '2027-01-20', city: 'Vail', transport: 'Flight' },
-  { startDate: '2027-01-20', endDate: '2027-01-24', city: 'Whistler', transport: 'Flight' },
-  { startDate: '2027-01-24', endDate: '2027-01-24', city: 'Vancouver', transport: 'Drive' },
-  { startDate: '2027-01-24', endDate: '2027-01-26', city: 'Sapporo', transport: 'Flight' },
-  { startDate: '2027-01-26', endDate: '2027-01-30', city: 'Rusutsu', transport: 'Drive' },
+  { startDate: '2027-01-02', endDate: '2027-01-10', city: 'NYC', transport: 'Flight', booked: true },
+  { startDate: '2027-01-10', endDate: '2027-01-17', city: 'Vail', transport: 'Flight' },
+  { startDate: '2027-01-17', endDate: '2027-01-24', city: 'Whistler', transport: 'Flight' },
+  { startDate: '2027-01-24', endDate: '2027-01-26', city: 'NYC', transport: 'Flight' },
 ];
 
 export const ITINERARY: ItineraryLegConfig[] = resolveItineraryStops(ITINERARY_STOPS);
