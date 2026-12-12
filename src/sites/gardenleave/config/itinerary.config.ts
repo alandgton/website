@@ -98,8 +98,8 @@ export const ITINERARY_STOPS: ItineraryStopInput[] = [
   { startDate: '2026-12-27', endDate: '2027-01-02', city: 'LA', transport: 'Flight', booked: true },
   { startDate: '2027-01-02', endDate: '2027-01-13', city: 'NYC', transport: 'Flight', booked: true },
   { startDate: '2027-01-13', endDate: '2027-01-20', city: 'Vail', transport: 'Flight', booked: true },
-  { startDate: '2027-01-20', endDate: '2027-01-21', city: 'Vancouver', transport: 'Flight' , booked: true },
-  { startDate: '2027-01-21', endDate: '2027-01-28', city: 'Whistler', transport: 'Drive', booked: true },
+  { startDate: '2027-01-20', endDate: '2027-01-22', city: 'Vancouver', transport: 'Flight' , booked: true },
+  { startDate: '2027-01-22', endDate: '2027-01-28', city: 'Whistler', transport: 'Drive', booked: true },
   { startDate: '2027-01-28', endDate: '2027-01-31', city: 'NYC', transport: 'Flight' },
 ];
 
