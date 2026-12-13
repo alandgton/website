@@ -598,14 +598,15 @@ export class CalicoCatScene {
     this.rig.bodyGroup.rotation.x = -this.backArchAmount * 0.65;
 
     // Subtle contented front-paw "biscuit kneading" micro-shifts while deeply purring
+    const pawRestY = this.rig.frontPawRestY;
     if (this.purrLevel > 0.45) {
       const kneadAmt = (this.purrLevel - 0.45) / 0.55;
       const kneadWave = Math.sin(t * 4.2);
-      this.rig.leftFrontPawPivot.position.y = 0.036 + Math.max(0, kneadWave) * 0.014 * kneadAmt;
-      this.rig.rightFrontPawPivot.position.y = 0.036 + Math.max(0, -kneadWave) * 0.014 * kneadAmt;
+      this.rig.leftFrontPawPivot.position.y = pawRestY + Math.max(0, kneadWave) * 0.014 * kneadAmt;
+      this.rig.rightFrontPawPivot.position.y = pawRestY + Math.max(0, -kneadWave) * 0.014 * kneadAmt;
     } else {
-      this.rig.leftFrontPawPivot.position.y = damp(this.rig.leftFrontPawPivot.position.y, 0.036, 8, dt);
-      this.rig.rightFrontPawPivot.position.y = damp(this.rig.rightFrontPawPivot.position.y, 0.036, 8, dt);
+      this.rig.leftFrontPawPivot.position.y = damp(this.rig.leftFrontPawPivot.position.y, pawRestY, 8, dt);
+      this.rig.rightFrontPawPivot.position.y = damp(this.rig.rightFrontPawPivot.position.y, pawRestY, 8, dt);
     }
 
     // 4. Expressive Head Tracking & Affectionate Petting Lean

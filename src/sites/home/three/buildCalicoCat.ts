@@ -39,11 +39,93 @@ export interface CalicoCatRig {
   rightLowerLid: THREE.Group;
   leftFrontPawPivot: THREE.Group;
   rightFrontPawPivot: THREE.Group;
+  frontPawRestY: number;
   earBaseTiltZ: number;
   pettableMeshes: THREE.Object3D[];
   updateTail: (dt: number, purrLevel: number, tailPlayPulse: number) => void;
   dispose: () => void;
 }
+
+interface CatBuildProfile {
+  torsoBodyScale: number;
+  torsoNeckScale: number;
+  torsoDepthScale: number;
+  headScale: number;
+  headPivotY: number;
+  headPivotZ: number;
+  cheekBoost: number;
+  earHeight: number;
+  earBaseTiltZ: number;
+  forelegRadiusScale: number;
+  forelegCurveZScale: number;
+  forelegX: number;
+  forelegZ: number;
+  frontPawRestY: number;
+  frontPawZ: number;
+  pawScale: number;
+  hindXScale: number;
+  hindZScale: number;
+  hindRadiusScale: number;
+  hindToeX: number;
+  hindToeY: number;
+  hindToeZ: number;
+  tailRadiusScale: number;
+  tailCurveScale: number;
+}
+
+const CANDY_BUILD: CatBuildProfile = {
+  torsoBodyScale: 1.0,
+  torsoNeckScale: 1.0,
+  torsoDepthScale: 1.0,
+  headScale: 1.0,
+  headPivotY: 0.935,
+  headPivotZ: 0.11,
+  cheekBoost: 0.11,
+  earHeight: 0.255,
+  earBaseTiltZ: 0.42,
+  forelegRadiusScale: 1.0,
+  forelegCurveZScale: 1.0,
+  forelegX: 0.144,
+  forelegZ: 0.28,
+  frontPawRestY: 0.036,
+  frontPawZ: 0.322,
+  pawScale: 1.0,
+  hindXScale: 1.0,
+  hindZScale: 1.0,
+  hindRadiusScale: 1.0,
+  hindToeX: 0.184,
+  hindToeY: 0.028,
+  hindToeZ: 0.012,
+  tailRadiusScale: 1.0,
+  tailCurveScale: 1.0,
+};
+
+const GILBERT_BUILD: CatBuildProfile = {
+  torsoBodyScale: 0.79,
+  torsoNeckScale: 0.92,
+  torsoDepthScale: 0.85,
+  headScale: 0.91,
+  headPivotY: 0.932,
+  headPivotZ: 0.118,
+  cheekBoost: 0.095,
+  earHeight: 0.272,
+  earBaseTiltZ: 0.34,
+  forelegRadiusScale: 0.8,
+  forelegCurveZScale: 0.92,
+  forelegX: 0.112,
+  forelegZ: 0.222,
+  frontPawRestY: 0.031,
+  frontPawZ: 0.258,
+  pawScale: 0.84,
+  hindXScale: 0.8,
+  hindZScale: 0.85,
+  hindRadiusScale: 0.8,
+  hindToeX: 0.148,
+  hindToeY: 0.024,
+  hindToeZ: 0.018,
+  tailRadiusScale: 0.82,
+  tailCurveScale: 0.87,
+};
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -184,7 +266,9 @@ function createInnerEarGeometry(): THREE.BufferGeometry {
  * - Ribcage & plush seated haunches shifted naturally BACKWARD behind the upright front legs
  * - Recessed lower-front belly so 100% of both front legs (shoulder -> elbow -> forearm -> paw) stand proudly visible!
  */
-function createSeatedTorsoGeometry(): { geometry: THREE.BufferGeometry; furWeights: Float32Array } {
+function createSeatedTorsoGeometry(
+  build: CatBuildProfile,
+): { geometry: THREE.BufferGeometry; furWeights: Float32Array } {
   const anchorPoints: THREE.Vector2[] = [
     new THREE.Vector2(0.001, 0.008),
     new THREE.Vector2(0.155, 0.024), // compact tucked sitting base
@@ -207,7 +291,13 @@ function createSeatedTorsoGeometry(): { geometry: THREE.BufferGeometry; furWeigh
   const smoothProfilePoints: THREE.Vector2[] = [];
   for (let j = 0; j <= totalRings; j++) {
     const pt = profileSpline.getPoint(j / totalRings);
-    smoothProfilePoints.push(new THREE.Vector2(Math.max(0.001, pt.x), Math.max(0.006, pt.y)));
+    const tAnchor = clamp(pt.y / 1.08, 0, 1);
+    const radialScale =
+      build.torsoBodyScale +
+      (build.torsoNeckScale - build.torsoBodyScale) * smoothstep(0.68, 0.96, tAnchor);
+    smoothProfilePoints.push(
+      new THREE.Vector2(Math.max(0.001, pt.x * radialScale), Math.max(0.006, pt.y)),
+    );
   }
 
   const geom = new THREE.LatheGeometry(smoothProfilePoints, 64);
@@ -242,25 +332,25 @@ function createSeatedTorsoGeometry(): { geometry: THREE.BufferGeometry; furWeigh
       smoothstep(0.06, 0.24, t) *
       smoothstep(0.94, 0.72, t) *
       smoothstep(0.08, -0.22, z);
-    z -= dorsalArch * 0.092;
+    z -= dorsalArch * 0.092 * build.torsoDepthScale;
 
     // Crisp rounded underside rump tuck landing cleanly onto the back legs/hocks (z ≈ -0.35..-0.20)
     const bottomRumpTuck = (1 - smoothstep(0.02, 0.24, t)) * smoothstep(0.12, -0.20, z);
-    z += bottomRumpTuck * 0.024;
+    z += bottomRumpTuck * 0.024 * build.torsoBodyScale;
 
     // Subtle folded thigh contour directly above the rear hind legs
     const haunchVert = Math.exp(-Math.pow((t - 0.34) / 0.16, 2));
-    const haunchSide = smoothstep(0.14, 0.31, Math.abs(x));
+    const haunchSide = smoothstep(0.14 * build.torsoBodyScale, 0.31 * build.torsoBodyScale, Math.abs(x));
     const haunchZ = smoothstep(0.10, -0.26, z);
     const haunchSwell = haunchVert * haunchSide * haunchZ;
-    x += Math.sign(x) * haunchSwell * 0.024;
-    z -= haunchSwell * 0.012;
+    x += Math.sign(x) * haunchSwell * 0.024 * build.torsoBodyScale;
+    z -= haunchSwell * 0.012 * build.torsoBodyScale;
 
     // Preserve exact verified upper nape arch (backZ ≈ -0.216 at y = 0.96)
     const napeVert = Math.exp(-Math.pow((t - 0.89) / 0.17, 2));
     const napeBackMask = smoothstep(0.08, -0.18, z);
     const napeSideMask = smoothstep(0.22, -0.06, z);
-    z -= napeVert * napeBackMask * 0.095;
+    z -= napeVert * napeBackMask * 0.095 * build.torsoNeckScale;
     x *= 1 + napeVert * napeSideMask * 0.11;
 
     // Flatten center chest (no pigeon bulge over front legs), softly fill outer pectoral shoulders
@@ -268,18 +358,20 @@ function createSeatedTorsoGeometry(): { geometry: THREE.BufferGeometry; furWeigh
     if (z > 0.04) {
       const chestCenterFlat =
         Math.exp(-Math.pow((t - 0.66) / 0.24, 2)) *
-        Math.exp(-Math.pow(x / 0.20, 2));
-      z -= chestCenterFlat * 0.022;
+        Math.exp(-Math.pow(x / (0.20 * build.torsoBodyScale), 2));
+      z -= chestCenterFlat * 0.022 * build.torsoBodyScale;
 
       const outerShoulderMerge =
         Math.exp(-Math.pow((t - 0.56) / 0.16, 2)) *
-        Math.exp(-Math.pow((Math.abs(x) - 0.17) / 0.11, 2)) *
+        Math.exp(-Math.pow((Math.abs(x) - (build.forelegX + 0.024)) / 0.11, 2)) *
         smoothstep(0.06, 0.22, z);
-      z += outerShoulderMerge * 0.032;
+      z += outerShoulderMerge * 0.032 * build.torsoBodyScale;
 
       if (t < 0.46) {
-        const behindLegsRecess = Math.sin((t / 0.46) * Math.PI) * Math.exp(-Math.pow(x / 0.25, 2));
-        z -= behindLegsRecess * 0.024;
+        const behindLegsRecess =
+          Math.sin((t / 0.46) * Math.PI) *
+          Math.exp(-Math.pow(x / (0.25 * build.torsoBodyScale), 2));
+        z -= behindLegsRecess * 0.024 * build.torsoBodyScale;
       }
     }
 
@@ -437,18 +529,22 @@ function createAnatomicalHeadGeometry(cheekBoost = 0.11): {
  * Creates a full-length, visibly distinct seated anatomical feline foreleg (Photo 3!):
  * fuller upper shoulder & arm curving gently through the elbow down a sleek tapered forearm to the wrist.
  */
-function createAnatomicalForelegGeometry(sideSign: 1 | -1): {
+function createAnatomicalForelegGeometry(
+  sideSign: 1 | -1,
+  build: CatBuildProfile,
+): {
   geometry: THREE.BufferGeometry;
   furWeights: Float32Array;
 } {
+  const rs = build.forelegRadiusScale;
   const points: THREE.Vector2[] = [
     new THREE.Vector2(0.001, 0.0),
-    new THREE.Vector2(0.062, 0.02),
-    new THREE.Vector2(0.067, 0.16),
-    new THREE.Vector2(0.080, 0.33),
-    new THREE.Vector2(0.092, 0.48), // natural elbow & plush upper-arm width
-    new THREE.Vector2(0.092, 0.60), // smooth shoulder transition (eliminates bulbous cap step)
-    new THREE.Vector2(0.068, 0.70), // tapered cleanly inside chest shoulder
+    new THREE.Vector2(0.062 * rs, 0.02),
+    new THREE.Vector2(0.067 * rs, 0.16),
+    new THREE.Vector2(0.080 * rs, 0.33),
+    new THREE.Vector2(0.092 * rs, 0.48), // natural elbow & plush upper-arm width
+    new THREE.Vector2(0.092 * rs, 0.60), // smooth shoulder transition (eliminates bulbous cap step)
+    new THREE.Vector2(0.068 * rs, 0.70), // tapered cleanly inside chest shoulder
     new THREE.Vector2(0.001, 0.76),
   ];
   const geom = new THREE.LatheGeometry(points, 32);
@@ -464,8 +560,11 @@ function createAnatomicalForelegGeometry(sideSign: 1 | -1): {
     // Upright seated forelegs proud ahead of flattened chest, curving smoothly inward & back above mid-arm
     // so the upper shoulder cap buries 100% seamlessly inside the torso with zero bump
     const curveX =
-      sideSign * (Math.sin(t * Math.PI * 0.85) * 0.026 - smoothstep(0.60, 1.0, t) * 0.042);
-    const curveZ = -Math.pow(t, 1.30) * 0.185 + Math.sin(t * Math.PI * 0.78) * 0.022;
+      sideSign *
+      (Math.sin(t * Math.PI * 0.85) * 0.026 * rs - smoothstep(0.60, 1.0, t) * 0.042 * rs);
+    const curveZ =
+      (-Math.pow(t, 1.30) * 0.185 + Math.sin(t * Math.PI * 0.78) * 0.022) *
+      build.forelegCurveZScale;
     pos.setXYZ(i, x + curveX, y, z + curveZ);
 
     // Sleek soft wrist fur tapering up into plush upper-arm fluff blending organically into the chest
@@ -482,16 +581,23 @@ function createAnatomicalForelegGeometry(sideSign: 1 | -1): {
  * Creates a stout, plush, anatomically folded seated feline hind leg (thigh merge -> furred rear hock
  * -> thick gently angled lower leg -> rounded plush paw) that merges seamlessly into Candy's lower body.
  */
-function createAnatomicalHindLegGeometry(sideSign: 1 | -1): {
+function createAnatomicalHindLegGeometry(
+  sideSign: 1 | -1,
+  build: CatBuildProfile,
+): {
   geometry: THREE.BufferGeometry;
   furWeights: Float32Array;
 } {
+  const xs = build.hindXScale;
+  const zs = build.hindZScale;
+  const rs = build.hindRadiusScale;
+  const ys = 0.25 + 0.75 * rs;
   const curve = new THREE.CatmullRomCurve3(
     [
-      new THREE.Vector3(sideSign * 0.132, 0.152, -0.228), // stout furred hock nestled cleanly inside lower rear thigh
-      new THREE.Vector3(sideSign * 0.156, 0.098, -0.165), // thick angled lower hind leg (~30 deg down-forward)
-      new THREE.Vector3(sideSign * 0.174, 0.058, -0.080), // plush metatarsus (~18 deg) merging into underside
-      new THREE.Vector3(sideSign * 0.184, 0.040, 0.006),  // stout plush rounded hind paw resting solidly on cushion
+      new THREE.Vector3(sideSign * 0.132 * xs, 0.152 * ys, -0.228 * zs), // stout furred hock nestled cleanly inside lower rear thigh
+      new THREE.Vector3(sideSign * 0.156 * xs, 0.098 * ys, -0.165 * zs), // thick angled lower hind leg (~30 deg down-forward)
+      new THREE.Vector3(sideSign * 0.174 * xs, 0.058 * ys, -0.080 * zs), // plush metatarsus (~18 deg) merging into underside
+      new THREE.Vector3(sideSign * 0.184 * xs, 0.040 * ys, 0.006),       // stout plush rounded hind paw resting solidly on cushion
     ],
     false,
     'centripetal',
@@ -526,8 +632,8 @@ function createAnatomicalHindLegGeometry(sideSign: 1 | -1): {
     }
 
     // Stout large-cat limb profile: thick furred hock -> substantial angled foot -> plush rounded paw
-    const rx = (0.092 * (1 - u) + 0.076 * u + Math.sin(u * Math.PI) * 0.006) * cap;
-    const ry = (0.082 * (1 - u) + 0.044 * u + Math.sin(u * Math.PI) * 0.006) * cap;
+    const rx = (0.092 * (1 - u) + 0.076 * u + Math.sin(u * Math.PI) * 0.006) * cap * rs;
+    const ry = (0.082 * (1 - u) + 0.044 * u + Math.sin(u * Math.PI) * 0.006) * cap * rs;
 
     for (let j = 0; j < cols; j++) {
       const vFrac = j / radialSegs;
@@ -606,6 +712,8 @@ class SmoothAnimatedTail {
   private readonly shellRadiusScales = [1.11, 1.22];
   private readonly lengthSegs = 34;
   private readonly radialSegs = 16;
+  private readonly radiusScale: number;
+  private readonly curveScale: number;
   private readonly controlPoints: THREE.Vector3[] = [];
   private readonly curve: THREE.CatmullRomCurve3;
 
@@ -629,7 +737,11 @@ class SmoothAnimatedTail {
     tailTex: THREE.CanvasTexture,
     furHeightAlpha: THREE.CanvasTexture,
     sheenTint: THREE.Color,
+    radiusScale = 1.0,
+    curveScale = 1.0,
   ) {
+    this.radiusScale = radiusScale;
+    this.curveScale = curveScale;
     const rings = this.lengthSegs + 1;
     const cols = this.radialSegs + 1;
     const vertexCount = rings * cols;
@@ -709,7 +821,7 @@ class SmoothAnimatedTail {
   }
 
   private radiusAt(t: number): number {
-    const baseBody = 0.062 + 0.015 * Math.sin(t * Math.PI * 0.85);
+    const baseBody = (0.062 + 0.015 * Math.sin(t * Math.PI * 0.85)) * this.radiusScale;
     if (t < 0.06) {
       const baseT = t / 0.06;
       return baseBody * Math.max(0.02, Math.sin(baseT * Math.PI * 0.5));
@@ -744,12 +856,13 @@ class SmoothAnimatedTail {
     const tipBob = Math.cos(this.bobPhase - 1.5) * swayAmp * 0.55;
 
     // Graceful low-resting S-curve emerging cleanly out of the compact rounded lower rump
-    this.controlPoints[0].set(0.0, 0.21, -0.22);
-    this.controlPoints[1].set(0.08, 0.12, -0.45);
-    this.controlPoints[2].set(0.36 + w1 * 0.55, 0.15 + happyLift * 0.25, -0.43 + w1 * 0.3);
-    this.controlPoints[3].set(0.60 + w2 * 0.75, 0.28 + happyLift * 0.65, -0.25 + w2 * 0.4);
-    this.controlPoints[4].set(0.68 + w3 * 0.9, 0.45 + happyLift * 1.05 + tipBob * 0.5, -0.04 + w3 * 0.48);
-    this.controlPoints[5].set(0.62 + w3 * 1.1, 0.60 + happyLift * 1.25 + tipBob, 0.13 + w3 * 0.6);
+    const cs = this.curveScale;
+    this.controlPoints[0].set(0.0, 0.21, -0.22 * cs);
+    this.controlPoints[1].set(0.08 * cs, 0.12, -0.45 * cs);
+    this.controlPoints[2].set((0.36 + w1 * 0.55) * cs, 0.15 + happyLift * 0.25, (-0.43 + w1 * 0.3) * cs);
+    this.controlPoints[3].set((0.60 + w2 * 0.75) * cs, 0.28 + happyLift * 0.65, (-0.25 + w2 * 0.4) * cs);
+    this.controlPoints[4].set((0.68 + w3 * 0.9) * cs, 0.45 + happyLift * 1.05 + tipBob * 0.5, (-0.04 + w3 * 0.48) * cs);
+    this.controlPoints[5].set((0.62 + w3 * 1.1) * cs, 0.60 + happyLift * 1.25 + tipBob, (0.13 + w3 * 0.6) * cs);
 
     const posAttr = this.geometry.attributes.position as THREE.BufferAttribute;
     const posArr = posAttr.array as Float32Array;
@@ -832,6 +945,7 @@ export function buildCalicoCat(
   catId: CatId = 'candy',
 ): CalicoCatRig {
   const isGilbert = catId === 'gilbert';
+  const build = isGilbert ? GILBERT_BUILD : CANDY_BUILD;
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -1141,6 +1255,7 @@ export function buildCalicoCat(
   );
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.set(0, 0.008, 0.01);
+  contactShadow.scale.setScalar(build.torsoBodyScale * 0.5 + 0.5);
   root.add(contactShadow);
 
   // --- Cat Assembly ---
@@ -1152,7 +1267,7 @@ export function buildCalicoCat(
   catRoot.add(bodyGroup);
 
   // 1. Unified Anatomical Seated Pear Body + 6-Layer Lengyel Volumetric Fur
-  const torsoData = createSeatedTorsoGeometry();
+  const torsoData = createSeatedTorsoGeometry(build);
   const torsoMesh = new THREE.Mesh(trackGeom(torsoData.geometry), torsoBaseMat);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
@@ -1161,18 +1276,18 @@ export function buildCalicoCat(
   attachVolumetricFur(bodyGroup, torsoMesh, torsoTex, 6, 0.026, 0.009, torsoData.furWeights);
 
   // 2. Full-Length Anatomical Plush Forelegs seamlessly nestled into rounded shoulders (Photo 3!)
-  const leftLegData = createAnatomicalForelegGeometry(1);
+  const leftLegData = createAnatomicalForelegGeometry(1, build);
   const leftLegMesh = new THREE.Mesh(trackGeom(leftLegData.geometry), leftLegBaseMat);
-  leftLegMesh.position.set(0.144, 0.036, 0.280);
+  leftLegMesh.position.set(build.forelegX, build.frontPawRestY, build.forelegZ);
   leftLegMesh.castShadow = true;
   leftLegMesh.receiveShadow = true;
   tagPettable(leftLegMesh, 'chin');
   bodyGroup.add(leftLegMesh);
   attachVolumetricFur(bodyGroup, leftLegMesh, leftLegTex, 5, 0.020, 0.006, leftLegData.furWeights);
 
-  const rightLegData = createAnatomicalForelegGeometry(-1);
+  const rightLegData = createAnatomicalForelegGeometry(-1, build);
   const rightLegMesh = new THREE.Mesh(trackGeom(rightLegData.geometry), rightLegBaseMat);
-  rightLegMesh.position.set(-0.144, 0.036, 0.280);
+  rightLegMesh.position.set(-build.forelegX, build.frontPawRestY, build.forelegZ);
   rightLegMesh.castShadow = true;
   rightLegMesh.receiveShadow = true;
   tagPettable(rightLegMesh, 'chin');
@@ -1200,28 +1315,29 @@ export function buildCalicoCat(
       toe.receiveShadow = true;
       paw.add(toe);
     }
+    paw.scale.setScalar(build.pawScale);
     return paw;
   };
 
   const leftFrontPawPivot = new THREE.Group();
-  leftFrontPawPivot.position.set(0.144, 0.036, 0.322);
+  leftFrontPawPivot.position.set(build.forelegX, build.frontPawRestY, build.frontPawZ);
   leftFrontPawPivot.rotation.y = 0.09;
   leftFrontPawPivot.add(createNaturalPaw(true));
   bodyGroup.add(leftFrontPawPivot);
 
   const rightFrontPawPivot = new THREE.Group();
-  rightFrontPawPivot.position.set(-0.144, 0.036, 0.322);
+  rightFrontPawPivot.position.set(-build.forelegX, build.frontPawRestY, build.frontPawZ);
   rightFrontPawPivot.rotation.y = -0.09;
   rightFrontPawPivot.add(createNaturalPaw(true));
   bodyGroup.add(rightFrontPawPivot);
 
-  // Stout, plush, anatomically folded seated hind legs merging seamlessly into Candy's lower haunches
+  // Stout, plush, anatomically folded seated hind legs merging seamlessly into lower haunches
   const addAnatomicalHindLeg = (
     sideSign: 1 | -1,
     mat: THREE.MeshPhysicalMaterial,
     tex: THREE.CanvasTexture,
   ) => {
-    const hindData = createAnatomicalHindLegGeometry(sideSign);
+    const hindData = createAnatomicalHindLegGeometry(sideSign, build);
     const hindMesh = new THREE.Mesh(trackGeom(hindData.geometry), mat);
     hindMesh.castShadow = true;
     hindMesh.receiveShadow = true;
@@ -1232,8 +1348,16 @@ export function buildCalicoCat(
     // Subtle plush white toes rounding out the front tip of the seated hind paw
     for (const tx of [-0.028, 0, 0.028]) {
       const toe = new THREE.Mesh(pawToeGeom, creamPawMat);
-      toe.scale.set(0.96, 0.78, 1.32);
-      toe.position.set(sideSign * 0.184 + tx, 0.028, 0.012);
+      toe.scale.set(
+        0.96 * build.pawScale,
+        0.78 * build.pawScale,
+        1.32 * build.pawScale,
+      );
+      toe.position.set(
+        sideSign * build.hindToeX + tx * build.pawScale,
+        build.hindToeY,
+        build.hindToeZ,
+      );
       toe.castShadow = true;
       toe.receiveShadow = true;
       bodyGroup.add(toe);
@@ -1245,7 +1369,8 @@ export function buildCalicoCat(
 
   // 3. Articulated Anatomical Head Pivot (nestled deeply & seamlessly into the plush white neck ruff)
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.935, 0.11);
+  headPivot.position.set(0, build.headPivotY, build.headPivotZ);
+  headPivot.scale.setScalar(build.headScale);
   bodyGroup.add(headPivot);
 
   const headCenter = new THREE.Group();
@@ -1253,7 +1378,7 @@ export function buildCalicoCat(
   headPivot.add(headCenter);
 
   // Unified sculpted feline cranium + eye sockets + snout + 5-Layer Volumetric Fur
-  const headData = createAnatomicalHeadGeometry(isGilbert ? 0.125 : 0.11);
+  const headData = createAnatomicalHeadGeometry(build.cheekBoost);
   const headMesh = new THREE.Mesh(trackGeom(headData.geometry), headBaseMat);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
@@ -1422,11 +1547,11 @@ export function buildCalicoCat(
   const leftEye = buildRealisticEye(1);
   const rightEye = buildRealisticEye(-1);
 
-  // --- Low-Set Wide-Base Domestic Shorthair Ears (embedded deeply into the upper skull like Candy!) ---
-  const outerEarData = createSculptedEarGeometry(isGilbert ? 0.272 : 0.255);
+  // --- Low-Set Wide-Base Domestic Shorthair Ears (embedded deeply into the upper skull) ---
+  const outerEarData = createSculptedEarGeometry(build.earHeight);
   const outerEarGeom = trackGeom(outerEarData.geometry);
   const innerEarGeom = trackGeom(createInnerEarGeometry());
-  const earBaseTiltZ = isGilbert ? 0.34 : 0.42;
+  const earBaseTiltZ = build.earBaseTiltZ;
   const earHairMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: isGilbert ? '#f5f6f7' : '#ede5d6',
@@ -1479,8 +1604,15 @@ export function buildCalicoCat(
   const leftEarPivot = buildEar(1, leftEarMat, leftEarTex);
   const rightEarPivot = buildEar(-1, rightEarMat, rightEarTex);
 
-  // --- 4. Seamless Continuous Animated Volumetric-Fur Ringed Tabico Tail ---
-  const animatedTail = new SmoothAnimatedTail(tailMat, tailTex, furHeightAlpha, sheenTint);
+  // --- 4. Seamless Continuous Animated Volumetric-Fur Tail ---
+  const animatedTail = new SmoothAnimatedTail(
+    tailMat,
+    tailTex,
+    furHeightAlpha,
+    sheenTint,
+    build.tailRadiusScale,
+    build.tailCurveScale,
+  );
   tagPettable(animatedTail.mesh, 'tail');
   bodyGroup.add(animatedTail.group);
 
@@ -1506,6 +1638,7 @@ export function buildCalicoCat(
     rightLowerLid: rightEye.lowerLid,
     leftFrontPawPivot,
     rightFrontPawPivot,
+    frontPawRestY: build.frontPawRestY,
     earBaseTiltZ,
     pettableMeshes,
     updateTail: (dt, purrLevel, tailPlayPulse) =>
