@@ -68,6 +68,7 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
     let readyRafId: number | null = null;
     let instance: CalicoCatScene | null = null;
 
+    setStatus(INITIAL_STATUS);
     setLoadState('loading');
 
     import('../three/CalicoCatScene')
@@ -81,6 +82,7 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
             instance = new SceneController({
               container,
               palette: config.palette,
+              catId: config.id,
               onStatusChange: (next) => setStatus(next),
             });
             sceneRef.current = instance;
@@ -103,7 +105,7 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
       sceneRef.current = null;
       instance?.dispose();
     };
-  }, [config.palette]);
+  }, [config.id, config.palette]);
 
   const moodMeta = MOOD_META[status.mood];
   const isLoading = loadState === 'loading';
@@ -123,7 +125,8 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
 
   return (
     <section
-      aria-label={`${config.name} — Interactive Calico Cat`}
+      aria-label={`${config.name} — Interactive ${config.coatLabel} Cat`}
+      data-cat-id={config.id}
       data-cat-mood={status.mood}
       data-cat-state={loadState}
       className="relative w-full overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 backdrop-blur-md shadow-2xl shadow-black/40"
@@ -193,7 +196,7 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
           tabIndex={0}
           role="application"
           aria-busy={isLoading}
-          aria-label={`Interactive 3D calico cat named ${config.name}. Stroke across ${config.name} to pet, or press Space to give a friendly pat.`}
+          aria-label={`Interactive 3D ${config.coatLabel.toLowerCase()} cat named ${config.name}. Stroke across ${config.name} to pet, or press Space to give a friendly pat.`}
           onKeyDown={handleStageKeyDown}
           className={`h-full w-full transition-opacity duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/60 ${
             isReady ? 'opacity-100' : 'opacity-0'

@@ -277,6 +277,94 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     expect(errors).toEqual([]);
   });
 
+  test('home page defaults to Candy tab and switches cleanly to interactive Gilbert tab and back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/home/');
+
+    const candyTab = page.getByRole('tab', { name: 'Candy' });
+    const gilbertTab = page.getByRole('tab', { name: 'Gilbert' });
+
+    await expect(candyTab).toHaveAttribute('aria-selected', 'true');
+    await expect(gilbertTab).toHaveAttribute('aria-selected', 'false');
+
+    const candyCard = page.getByRole('region', { name: /Candy — Interactive Calico Cat/ });
+    await expect(candyCard).toHaveAttribute('data-cat-id', 'candy');
+    await expect(candyCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+
+    // Switch to Gilbert tab
+    await gilbertTab.click();
+    await expect(gilbertTab).toHaveAttribute('aria-selected', 'true');
+    await expect(candyTab).toHaveAttribute('aria-selected', 'false');
+    await expect(page).toHaveURL(/\/home\/\?cat=gilbert$/);
+
+    const gilbertCard = page.getByRole('region', { name: /Gilbert — Interactive Bicolor Cat/ });
+    const canvas = gilbertCard.locator('canvas');
+    await expect(gilbertCard).toHaveAttribute('data-cat-id', 'gilbert');
+    await expect(gilbertCard.getByRole('heading', { name: 'Gilbert' })).toBeVisible();
+    await expect(gilbertCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+    await expect(gilbertCard).toHaveAttribute('data-cat-mood', 'relaxed');
+    await expect(canvas).toBeVisible();
+
+    // Stroking Gilbert's head triggers purring / blissful mood
+    const canvasBox = await canvas.boundingBox();
+    expect(canvasBox).not.toBeNull();
+    const cx = canvasBox!.x + canvasBox!.width * 0.5;
+    const headY = canvasBox!.y + canvasBox!.height * 0.4;
+    await page.mouse.move(cx - 35, headY);
+    await page.mouse.down();
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.move(cx + 40, headY + 10, { steps: 8 });
+      await page.mouse.move(cx - 40, headY - 6, { steps: 8 });
+    }
+    await page.mouse.up();
+    await expect(gilbertCard).toHaveAttribute('data-cat-mood', /purring|blissful/);
+
+    // Orbiting Gilbert reveals Reset button and Reset restores default camera angle
+    const resetBtn = gilbertCard.getByRole('button', { name: 'Reset camera view' });
+    const orbitStartX = canvasBox!.x + 24;
+    const orbitStartY = canvasBox!.y + canvasBox!.height * 0.5;
+    await page.mouse.move(orbitStartX, orbitStartY);
+    await page.mouse.down();
+    await page.mouse.move(orbitStartX + 180, orbitStartY - 12, { steps: 10 });
+    await page.mouse.up();
+    await expect(resetBtn).toHaveCSS('opacity', '1');
+    await resetBtn.click();
+    await expect(resetBtn).toHaveCSS('opacity', '0');
+
+    // Switching back to Candy removes ?cat query param and loads Candy again
+    await candyTab.click();
+    await expect(candyTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/\/home\/$/);
+    await expect(candyCard).toHaveAttribute('data-cat-id', 'candy');
+    await expect(candyCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('home page supports ?cat=gilbert deep-link on narrow mobile without horizontal overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/home/?cat=gilbert');
+
+    const gilbertTab = page.getByRole('tab', { name: 'Gilbert' });
+    const gilbertCard = page.getByRole('region', { name: /Gilbert — Interactive Bicolor Cat/ });
+
+    await expect(gilbertTab).toHaveAttribute('aria-selected', 'true');
+    await expect(gilbertCard).toHaveAttribute('data-cat-id', 'gilbert');
+    await expect(gilbertCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasOverflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('gardenleave page aligns document title and keeps horizontal map panning enabled', async ({
     page,
   }) => {

@@ -23,9 +23,17 @@ export interface CalicoCoatPalette {
   cushionAccent: string;
 }
 
+export type CatId = 'candy' | 'gilbert';
+
 export interface HomeCatConfig {
-  /** Optional cat display name shown in the card badge (defaults to "Calico"). */
+  /** Stable identifier used for tab state, URL deep-linking, and 3D coat selection. */
+  id: CatId;
+  /** Cat display name shown in the card badge and tab switcher. */
   name: string;
+  /** Short coat-family descriptor used in accessible labels (e.g. "Calico", "Bicolor"). */
+  coatLabel: string;
+  /** Three representative coat swatch hex colors displayed in the tab pill. */
+  swatchColors: [string, string, string];
   /** Subtle secondary caption beside the name badge. */
   subtitle: string;
   /** Interaction hint displayed beneath the 3D viewport on pointer devices. */
@@ -47,11 +55,14 @@ export const HOME_PROFILE_CONFIG: HomeProfileConfig = {
 };
 
 /**
- * Declarative configuration for the interactive Three.js calico cat on /home/.
+ * Declarative configuration for Candy (default cat on /home/).
  * Customize the cat's name, hints, or coat palette here without editing 3D scene code.
  */
 export const HOME_CAT_CONFIG: HomeCatConfig = {
+  id: 'candy',
   name: 'Candy',
+  coatLabel: 'Calico',
+  swatchColors: ['#f4f0e8', '#cd7527', '#1d1915'],
   subtitle: 'Say hi',
   desktopHint: 'Stroke over Candy to pet · Drag outside to orbit',
   touchHint: 'Stroke to pet · Drag outside to rotate',
@@ -72,3 +83,36 @@ export const HOME_CAT_CONFIG: HomeCatConfig = {
     cushionAccent: '#4f535d',
   },
 };
+
+/**
+ * Declarative configuration for Gilbert (bicolor slate-grey & snowy-white shorthair cat on /home/).
+ */
+export const GILBERT_CAT_CONFIG: HomeCatConfig = {
+  id: 'gilbert',
+  name: 'Gilbert',
+  coatLabel: 'Bicolor',
+  swatchColors: ['#f6f6f3', '#4f535a', '#24262a'],
+  subtitle: 'Say hi',
+  desktopHint: 'Stroke over Gilbert to pet · Drag outside to orbit',
+  touchHint: 'Stroke to pet · Drag outside to rotate',
+  palette: {
+    cream: '#f6f6f3',
+    creamShadow: '#d8dbe0',
+    ginger: '#4f535a',
+    gingerDeep: '#2d3036',
+    gingerLight: '#7a7e85',
+    charcoal: '#3f4247',
+    charcoalDeep: '#24262a',
+    charcoalHighlight: '#7a7e85',
+    nosePink: '#e4a1ab',
+    earPink: '#d9a4ab',
+    eyeOuter: '#577f55',
+    eyeInner: '#b9d8a2',
+    cushionBase: '#383b43',
+    cushionAccent: '#4f535d',
+  },
+};
+
+export const HOME_CATS: HomeCatConfig[] = [HOME_CAT_CONFIG, GILBERT_CAT_CONFIG];
+
+export const DEFAULT_HOME_CAT_ID: CatId = 'candy';

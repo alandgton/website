@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CalicoCoatPalette } from '../config/home.config';
+import type { CalicoCoatPalette, CatId } from '../config/home.config';
 import {
   createCatEyeTexture,
   createContactShadowTexture,
@@ -13,6 +13,14 @@ import {
   createTailCalicoTexture,
   createTorsoCalicoTexture,
 } from './calicoTextures';
+import {
+  createGilbertForelegTexture,
+  createGilbertHeadTexture,
+  createGilbertHindLegTexture,
+  createGilbertSolidFurTexture,
+  createGilbertTailTexture,
+  createGilbertTorsoTexture,
+} from './gilbertTextures';
 
 export type PetZone = 'head' | 'chin' | 'back' | 'tail';
 
@@ -31,6 +39,7 @@ export interface CalicoCatRig {
   rightLowerLid: THREE.Group;
   leftFrontPawPivot: THREE.Group;
   rightFrontPawPivot: THREE.Group;
+  earBaseTiltZ: number;
   pettableMeshes: THREE.Object3D[];
   updateTail: (dt: number, purrLevel: number, tailPlayPulse: number) => void;
   dispose: () => void;
@@ -79,7 +88,7 @@ function createFurShellGeometry(
  * Widest at the skull base (embedded cleanly into the cranium — zero teardrop pinch!)
  * tapering monotonically to a softly rounded feline triangle tip with a subtle front pinna hollow.
  */
-function createSculptedEarGeometry(): {
+function createSculptedEarGeometry(earHeight = 0.255): {
   geometry: THREE.BufferGeometry;
   furWeights: Float32Array;
 } {
@@ -109,7 +118,7 @@ function createSculptedEarGeometry(): {
     const depthProfile = 0.076 * (1 - 0.68 * Math.pow(t, 1.05)) * tipRound * clamp(baseRadiusFrac, 0, 1);
 
     const nx = Math.cos(ang) * widthProfile;
-    let ny = t * 0.255;
+    let ny = t * earHeight;
     let nz = Math.sin(ang) * depthProfile;
 
     // Subtle soft dome at the top tip cap
@@ -296,7 +305,7 @@ function createSeatedTorsoGeometry(): { geometry: THREE.BufferGeometry; furWeigh
  * - Recessed orbital eye sockets so glossy almond eyes nest authentically inside the skull
  * - Continuous forward-protruding feline muzzle/snout with subtle whisker pads & compact chin
  */
-function createAnatomicalHeadGeometry(): {
+function createAnatomicalHeadGeometry(cheekBoost = 0.11): {
   geometry: THREE.BufferGeometry;
   furWeights: Float32Array;
 } {
@@ -327,7 +336,7 @@ function createAnatomicalHeadGeometry(): {
       Math.exp(-Math.pow((uy + 0.16) / 0.32, 2)) *
       smoothstep(0.36, 0.85, absX) *
       smoothstep(0.02, 0.48, dirZ);
-    x *= 1 + cheekMask * 0.11;
+    x *= 1 + cheekMask * cheekBoost;
     y -= cheekMask * 0.013;
 
     // Gently tapered jawline under front/mid cheeks (preserves continuous rear nape collar)
@@ -820,7 +829,9 @@ class SmoothAnimatedTail {
 export function buildCalicoCat(
   palette: CalicoCoatPalette,
   isCompactViewport = false,
+  catId: CatId = 'candy',
 ): CalicoCatRig {
+  const isGilbert = catId === 'gilbert';
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -853,22 +864,64 @@ export function buildCalicoCat(
 
   const furBump = trackTex(createFurBumpTexture(256));
   const furHeightAlpha = trackTex(createFurHeightAlphaTexture(256));
-  const headTex = trackTex(createHeadCalicoTexture(palette, coatW, coatH));
-  const torsoTex = trackTex(createTorsoCalicoTexture(palette, coatW, coatH));
-  const leftLegTex = trackTex(createForelegTexture(palette, 'left', 256));
-  const rightLegTex = trackTex(createForelegTexture(palette, 'right', 256));
-  const leftHindLegTex = trackTex(createHindLegTexture(palette, 'left', 256));
-  const rightHindLegTex = trackTex(createHindLegTexture(palette, 'right', 256));
-  const tailTex = trackTex(createTailCalicoTexture(palette));
-  const creamFurTex = trackTex(createSolidFurTexture(palette, 'cream'));
-  const leftEarTex = trackTex(createSolidFurTexture(palette, 'leftEar'));
-  const rightEarTex = trackTex(createSolidFurTexture(palette, 'rightEar'));
-  const eyelidFurTex = trackTex(createSolidFurTexture(palette, 'eyelidTabby'));
+  const headTex = trackTex(
+    isGilbert
+      ? createGilbertHeadTexture(palette, coatW, coatH)
+      : createHeadCalicoTexture(palette, coatW, coatH),
+  );
+  const torsoTex = trackTex(
+    isGilbert
+      ? createGilbertTorsoTexture(palette, coatW, coatH)
+      : createTorsoCalicoTexture(palette, coatW, coatH),
+  );
+  const leftLegTex = trackTex(
+    isGilbert
+      ? createGilbertForelegTexture(palette, 'left', 256)
+      : createForelegTexture(palette, 'left', 256),
+  );
+  const rightLegTex = trackTex(
+    isGilbert
+      ? createGilbertForelegTexture(palette, 'right', 256)
+      : createForelegTexture(palette, 'right', 256),
+  );
+  const leftHindLegTex = trackTex(
+    isGilbert
+      ? createGilbertHindLegTexture(palette, 'left', 256)
+      : createHindLegTexture(palette, 'left', 256),
+  );
+  const rightHindLegTex = trackTex(
+    isGilbert
+      ? createGilbertHindLegTexture(palette, 'right', 256)
+      : createHindLegTexture(palette, 'right', 256),
+  );
+  const tailTex = trackTex(
+    isGilbert ? createGilbertTailTexture(palette) : createTailCalicoTexture(palette),
+  );
+  const creamFurTex = trackTex(
+    isGilbert
+      ? createGilbertSolidFurTexture(palette, 'cream')
+      : createSolidFurTexture(palette, 'cream'),
+  );
+  const leftEarTex = trackTex(
+    isGilbert
+      ? createGilbertSolidFurTexture(palette, 'leftEar')
+      : createSolidFurTexture(palette, 'leftEar'),
+  );
+  const rightEarTex = trackTex(
+    isGilbert
+      ? createGilbertSolidFurTexture(palette, 'rightEar')
+      : createSolidFurTexture(palette, 'rightEar'),
+  );
+  const eyelidFurTex = trackTex(
+    isGilbert
+      ? createGilbertSolidFurTexture(palette, 'eyelidGrey')
+      : createSolidFurTexture(palette, 'eyelidTabby'),
+  );
   const eyeTex = trackTex(createCatEyeTexture(palette, eyeW, eyeH));
   const perchTex = trackTex(createCushionFabricTexture(palette));
   const contactShadowTex = trackTex(createContactShadowTexture());
 
-  const sheenTint = new THREE.Color('#fff0dc');
+  const sheenTint = new THREE.Color(isGilbert ? '#eef3fa' : '#fff0dc');
 
   /** Base undercoat fur material (slightly deepened for authentic fur-root ambient occlusion). */
   const makeBaseFurMat = (
@@ -948,11 +1001,11 @@ export function buildCalicoCat(
   const creamPawMat = makeBaseFurMat(creamFurTex, 0.92, 0.56, 0.014);
   const leftEarMat = makeBaseFurMat(leftEarTex, 0.91, 0.62, 0.014);
   const rightEarMat = makeBaseFurMat(rightEarTex, 0.91, 0.62, 0.014);
-  const eyelidMat = makeBaseFurMat(eyelidFurTex, 0.95, 0.42, 0.010);
+  const eyelidMat = makeBaseFurMat(eyelidFurTex, isGilbert ? 0.94 : 0.95, 0.42, 0.010);
 
   const eyelidRimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#231b18',
+      color: isGilbert ? '#25272b' : '#231b18',
       roughness: 0.56,
       metalness: 0.0,
     }),
@@ -975,13 +1028,13 @@ export function buildCalicoCat(
       metalness: 0.0,
       sheen: 0.32,
       sheenRoughness: 0.72,
-      sheenColor: new THREE.Color('#e6c9c8'),
+      sheenColor: new THREE.Color(isGilbert ? '#f4dce0' : '#e6c9c8'),
     }),
   );
 
   const featureDarkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#1b1615',
+      color: isGilbert ? '#6b5458' : '#1b1615',
       roughness: 0.48,
       metalness: 0.0,
     }),
@@ -1200,7 +1253,7 @@ export function buildCalicoCat(
   headPivot.add(headCenter);
 
   // Unified sculpted feline cranium + eye sockets + snout + 5-Layer Volumetric Fur
-  const headData = createAnatomicalHeadGeometry();
+  const headData = createAnatomicalHeadGeometry(isGilbert ? 0.125 : 0.11);
   const headMesh = new THREE.Mesh(trackGeom(headData.geometry), headBaseMat);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
@@ -1370,12 +1423,13 @@ export function buildCalicoCat(
   const rightEye = buildRealisticEye(-1);
 
   // --- Low-Set Wide-Base Domestic Shorthair Ears (embedded deeply into the upper skull like Candy!) ---
-  const outerEarData = createSculptedEarGeometry();
+  const outerEarData = createSculptedEarGeometry(isGilbert ? 0.272 : 0.255);
   const outerEarGeom = trackGeom(outerEarData.geometry);
   const innerEarGeom = trackGeom(createInnerEarGeometry());
+  const earBaseTiltZ = isGilbert ? 0.34 : 0.42;
   const earHairMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#ede5d6',
+      color: isGilbert ? '#f5f6f7' : '#ede5d6',
       roughness: 0.76,
       transparent: true,
       opacity: 0.82,
@@ -1390,7 +1444,7 @@ export function buildCalicoCat(
     const pivot = new THREE.Group();
     // Seated inward & deep inside the upper skull so the entire base ring stays embedded from all angles (including low/bottom pitch)
     pivot.position.set(sign * 0.118, 0.108, -0.014);
-    pivot.rotation.set(0.08, sign * 0.18, -sign * 0.42);
+    pivot.rotation.set(0.08, sign * 0.18, -sign * earBaseTiltZ);
     headCenter.add(pivot);
 
     const outer = new THREE.Mesh(outerEarGeom, earMat);
@@ -1452,6 +1506,7 @@ export function buildCalicoCat(
     rightLowerLid: rightEye.lowerLid,
     leftFrontPawPivot,
     rightFrontPawPivot,
+    earBaseTiltZ,
     pettableMeshes,
     updateTail: (dt, purrLevel, tailPlayPulse) =>
       animatedTail.update(dt, purrLevel, tailPlayPulse),

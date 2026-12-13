@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CalicoCoatPalette } from '../config/home.config';
+import type { CalicoCoatPalette, CatId } from '../config/home.config';
 import { buildCalicoCat, type CalicoCatRig, type PetZone } from './buildCalicoCat';
 import { PetFeedbackSystem } from './petParticles';
 
@@ -15,6 +15,7 @@ export interface CatSceneStatus {
 export interface CalicoCatSceneOptions {
   container: HTMLElement;
   palette: CalicoCoatPalette;
+  catId?: CatId;
   onStatusChange?: (status: CatSceneStatus) => void;
 }
 
@@ -150,7 +151,10 @@ export class CalicoCatScene {
     canvas.style.touchAction = 'none';
     canvas.style.userSelect = 'none';
     canvas.style.cursor = 'grab';
-    canvas.setAttribute('aria-label', 'Interactive 3D calico cat — stroke to pet or drag outside to rotate');
+    canvas.setAttribute(
+      'aria-label',
+      `Interactive 3D ${options.catId === 'gilbert' ? 'bicolor' : 'calico'} cat — stroke to pet or drag outside to rotate`,
+    );
     this.container.appendChild(canvas);
 
     // --- Lightweight Procedural Studio Environment (soft corneal & fur sheen reflections) ---
@@ -213,8 +217,8 @@ export class CalicoCatScene {
     this.touchGlowLight = new THREE.PointLight('#ffe0c2', 0, 1.35, 1.8);
     this.scene.add(this.touchGlowLight);
 
-    // --- Build Sculpted Calico Cat & Feedback Pool ---
-    this.rig = buildCalicoCat(options.palette, isCompactViewport);
+    // --- Build Sculpted Cat Rig & Feedback Pool ---
+    this.rig = buildCalicoCat(options.palette, isCompactViewport, options.catId ?? 'candy');
     this.scene.add(this.rig.root);
 
     this.feedback = new PetFeedbackSystem(24, 4);
@@ -704,15 +708,16 @@ export class CalicoCatScene {
     const leftTwitch = this.earTwitchSide === 1 ? earTwitch : 0;
     const rightTwitch = this.earTwitchSide === -1 ? earTwitch : 0;
 
+    const earTiltZ = this.rig.earBaseTiltZ;
     this.rig.leftEarPivot.rotation.set(
       0.08 - this.earRelaxAmount * 0.12 + curiousPerk,
       0.18 - this.earRelaxAmount * 0.14,
-      -0.42 - this.earRelaxAmount * 0.24 + leftTwitch,
+      -earTiltZ - this.earRelaxAmount * 0.24 + leftTwitch,
     );
     this.rig.rightEarPivot.rotation.set(
       0.08 - this.earRelaxAmount * 0.12 + curiousPerk,
       -0.18 + this.earRelaxAmount * 0.14,
-      0.42 + this.earRelaxAmount * 0.24 - rightTwitch,
+      earTiltZ + this.earRelaxAmount * 0.24 - rightTwitch,
     );
 
     // 7. Continuous Smooth Procedural Tricolor Calico Tail Wave (phase-integrated & calm)
