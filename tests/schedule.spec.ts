@@ -59,7 +59,7 @@ function deriveContinuousCalendarMonth() {
 test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desktop (1280x800)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('renders modal-style ItineraryPanel at /gardenleave/schedule without loading map topology or Close button', async ({
+  test('renders modal-style SchedulePanel at /gardenleave/schedule without loading map topology or Close button', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
@@ -84,13 +84,13 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
       '/gardenleave/'
     );
 
-    const panel = page.getByTestId('itinerary-panel');
+    const panel = page.getByTestId('schedule-panel');
     await expect(panel).toBeVisible();
 
     // Standalone schedule is not a dismissible dialog and omits Close (X) button
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Close Itinerary' })).toHaveCount(0);
-    await expect(panel.getByTestId('itinerary-stops-count')).toHaveText(
+    await expect(page.getByRole('button', { name: 'Close Schedule' })).toHaveCount(0);
+    await expect(panel.getByTestId('schedule-stops-count')).toHaveText(
       `${ITINERARY.length} stops`
     );
 
@@ -104,7 +104,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(calendarTab).toHaveAttribute('aria-selected', 'true');
     await expect(listTab).toHaveAttribute('aria-selected', 'false');
 
-    const desktopKey = panel.getByTestId('itinerary-status-key-desktop');
+    const desktopKey = panel.getByTestId('schedule-status-key-desktop');
     await expect(desktopKey).toBeVisible();
     await expect(desktopKey.getByText('Done', { exact: true })).toBeVisible();
     await expect(desktopKey.getByText('Booked', { exact: true })).toBeVisible();
@@ -114,13 +114,13 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
     // Scroll Calendar view to top to reveal August, kickoff boundary & opening Sat 8/15 - Thu 8/20 NYC stay
-    const calScroll = panel.getByTestId('itinerary-calendar-scroll');
+    const calScroll = panel.getByTestId('schedule-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
     await expect(panel.getByText('August', { exact: true })).toBeVisible();
-    await expect(panel.getByTestId('itinerary-pre-leave-boundary')).toBeVisible();
-    const calKickoff = panel.getByTestId('itinerary-kickoff-calendar');
+    await expect(panel.getByTestId('schedule-pre-leave-boundary')).toBeVisible();
+    const calKickoff = panel.getByTestId('schedule-kickoff-calendar');
     await expect(calKickoff).toBeVisible();
     await expect(calKickoff).toHaveText(GARDEN_LEAVE_KICKOFF.label);
     await expect(
@@ -132,11 +132,11 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
       el.scrollTop = el.scrollHeight;
     });
     await expect(panel.getByText('April', { exact: true })).toBeVisible();
-    await expect(panel.getByTestId('itinerary-post-leave-boundary')).toBeVisible();
+    await expect(panel.getByTestId('schedule-post-leave-boundary')).toBeVisible();
     await expect(
       panel.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
     ).toBeVisible();
-    const calFinale = panel.getByTestId('itinerary-finale-calendar');
+    const calFinale = panel.getByTestId('schedule-finale-calendar');
     await expect(calFinale).toBeVisible();
     await expect(calFinale).toHaveText(GARDEN_LEAVE_FINALE.label);
 
@@ -148,11 +148,11 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(panel.locator('[data-status="booked"]').first()).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
-    const listScroll = panel.getByTestId('itinerary-list-scroll');
+    const listScroll = panel.getByTestId('schedule-list-scroll');
     await listScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
-    const listKickoff = panel.getByTestId('itinerary-kickoff-list');
+    const listKickoff = panel.getByTestId('schedule-kickoff-list');
     await expect(listKickoff).toBeVisible();
     await expect(listKickoff).toContainText(GARDEN_LEAVE_KICKOFF.label);
     await expect(listKickoff).toContainText('Fri 8/14');
@@ -173,14 +173,14 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(
       listScroll.locator('[data-status]').filter({ hasText: 'Thu 1/28 – Sun 1/31' })
     ).toHaveCount(0);
-    const listFinale = panel.getByTestId('itinerary-finale-list');
+    const listFinale = panel.getByTestId('schedule-finale-list');
     await expect(listFinale).toBeVisible();
     await expect(listFinale).toContainText(GARDEN_LEAVE_FINALE.label);
     await expect(listFinale).toContainText('Mon 4/19');
 
     // Trailing slash URL and ?view=list query parameter also resolve cleanly
     await page.goto('/gardenleave/schedule/?view=list');
-    await expect(page.getByTestId('itinerary-panel').getByRole('tab', { name: 'List' })).toHaveAttribute(
+    await expect(page.getByTestId('schedule-panel').getByRole('tab', { name: 'List' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -224,17 +224,17 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     );
     expect(titleTruncated).toBe(false);
 
-    const panel = page.getByTestId('itinerary-panel');
-    const mobileKey = panel.getByTestId('itinerary-status-key-mobile');
+    const panel = page.getByTestId('schedule-panel');
+    const mobileKey = panel.getByTestId('schedule-status-key-mobile');
     await expect(mobileKey).toBeVisible();
-    await expect(panel.getByTestId('itinerary-stops-count')).toBeVisible();
+    await expect(panel.getByTestId('schedule-stops-count')).toBeVisible();
 
     // Scroll Calendar to top and bottom on 360px mobile and verify kickoff & finale pills fit without truncation
-    const calScroll = panel.getByTestId('itinerary-calendar-scroll');
+    const calScroll = panel.getByTestId('schedule-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
-    const calKickoffText = panel.getByTestId('itinerary-kickoff-calendar').locator('span').last();
+    const calKickoffText = panel.getByTestId('schedule-kickoff-calendar').locator('span').last();
     await expect(calKickoffText).toBeVisible();
     const calKickoffTruncated = await calKickoffText.evaluate(
       (el) => el.scrollWidth > el.clientWidth + 1
@@ -244,7 +244,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
-    const calFinaleText = panel.getByTestId('itinerary-finale-calendar').locator('span').last();
+    const calFinaleText = panel.getByTestId('schedule-finale-calendar').locator('span').last();
     await expect(calFinaleText).toBeVisible();
     const calFinaleTruncated = await calFinaleText.evaluate(
       (el) => el.scrollWidth > el.clientWidth + 1
@@ -255,11 +255,11 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await expect(panel.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
     await expect(mobileKey).toBeVisible();
 
-    const listScroll = panel.getByTestId('itinerary-list-scroll');
+    const listScroll = panel.getByTestId('schedule-list-scroll');
     await listScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
-    const listKickoff = panel.getByTestId('itinerary-kickoff-list');
+    const listKickoff = panel.getByTestId('schedule-kickoff-list');
     await expect(listKickoff).toBeVisible();
     const listKickoffTruncated = await listKickoff
       .locator('span.truncate')
@@ -278,7 +278,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
       .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(trailingNycTruncated).toBe(false);
 
-    const listFinale = panel.getByTestId('itinerary-finale-list');
+    const listFinale = panel.getByTestId('schedule-finale-list');
     await expect(listFinale).toBeVisible();
     const listFinaleTruncated = await listFinale
       .locator('span.truncate')

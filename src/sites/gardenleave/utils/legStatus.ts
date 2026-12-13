@@ -73,7 +73,7 @@ export function resolveLegStatus(
 /**
  * Finds the live currently active stop leg for `todayIso`, or `null` if outside the trip window.
  * On transition days (checkout of stop A === check-in of stop B), prefers the arriving stop
- * (`todayIso >= startDate && todayIso < endDate`), matching ItineraryModal's bar span.
+ * (`todayIso >= startDate && todayIso < endDate`), matching ScheduleModal's bar span.
  */
 export function findCurrentActiveLeg(
   itinerary: ItineraryLegConfig[],

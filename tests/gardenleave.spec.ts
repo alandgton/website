@@ -62,7 +62,8 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Itinerary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
     await playJourneyBtn.tap();
 
@@ -101,21 +102,21 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Itinerary modal pins Close button to top-right across Calendar and List views', async ({
+  test('Schedule modal pins Close button to top-right across Calendar and List views', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
 
-    await page.getByRole('button', { name: 'Itinerary' }).tap();
+    await page.getByRole('button', { name: 'Schedule' }).tap();
 
-    const dialog = page.getByRole('dialog', { name: 'Itinerary' });
+    const dialog = page.getByRole('dialog', { name: 'Schedule' });
     await expect(dialog).toBeVisible();
 
     const modalCard = dialog.locator('> div');
-    const closeBtn = dialog.getByRole('button', { name: 'Close Itinerary' });
-    const tablistEl = dialog.getByRole('tablist', { name: 'Itinerary View' });
+    const closeBtn = dialog.getByRole('button', { name: 'Close Schedule' });
+    const tablistEl = dialog.getByRole('tablist', { name: 'Schedule View' });
 
     const cardCal = await modalCard.boundingBox();
     const closeCal = await closeBtn.boundingBox();
@@ -146,7 +147,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('renders static Done/Booked/TBD unified bottom legend, mobile Itinerary status key, and playback status pill without toggles', async ({
+  test('renders static Done/Booked/TBD unified bottom legend, mobile Schedule status key, and playback status pill without toggles', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
@@ -173,10 +174,10 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await statusLegend.getByText('TBD', { exact: true }).tap();
     expect(await page.locator('.transit-lines-layer > g').count()).toBe(totalLegsBefore);
 
-    // Mobile Itinerary modal renders static read-only status strip below header across Calendar & List
-    await page.getByRole('button', { name: 'Itinerary' }).tap();
-    const dialog = page.getByRole('dialog', { name: 'Itinerary' });
-    const mobileKey = dialog.getByTestId('itinerary-status-key-mobile');
+    // Mobile Schedule modal renders static read-only status strip below header across Calendar & List
+    await page.getByRole('button', { name: 'Schedule' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Schedule' });
+    const mobileKey = dialog.getByTestId('schedule-status-key-mobile');
     await expect(mobileKey).toBeVisible();
     await expect(mobileKey.locator('button')).toHaveCount(0);
     await expect(mobileKey.getByText('Done', { exact: true })).toBeVisible();
@@ -186,7 +187,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await dialog.getByRole('tab', { name: 'List' }).tap();
     await expect(mobileKey).toBeVisible();
     await expect(dialog.locator('[data-status="tbd"]').first()).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close Itinerary' }).tap();
+    await dialog.getByRole('button', { name: 'Close Schedule' }).tap();
 
     // Journey Playback leg banner shows compact read-only status pill across Done, Booked, and TBD legs
     await page.locator('button[title="Start Interactive Journey Playback"]').tap();
@@ -205,6 +206,30 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('RegionSelectorBar keeps Schedule tab visible without truncation or overflow on 360px mobile', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/gardenleave/');
+
+    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
+    await expect(scheduleBtn).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
+
+    const isTruncated = await scheduleBtn
+      .locator('span')
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(isTruncated).toBe(false);
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(hasOverflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
@@ -219,7 +244,8 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Itinerary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
     await playJourneyBtn.click();
     await page.getByRole('button', { name: '2x', exact: true }).click();
@@ -249,17 +275,17 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Centered Itinerary modal opens on current month Calendar, switches to List with Weekday M/D dates, and stays read-only', async ({
+  test('Centered Schedule modal opens on current month Calendar, switches to List with Weekday M/D dates, and stays read-only', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
 
-    const itineraryBtn = page.getByRole('button', { name: 'Itinerary' });
-    await itineraryBtn.click();
+    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
+    await scheduleBtn.click();
 
-    const dialog = page.getByRole('dialog', { name: 'Itinerary' });
+    const dialog = page.getByRole('dialog', { name: 'Schedule' });
     await expect(dialog).toBeVisible();
 
     const calendarTab = dialog.getByRole('tab', { name: 'Calendar' });
@@ -281,12 +307,12 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(dialog.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
 
     // Scroll vertically to the top of the Calendar view to reveal August, kickoff milestone & opening NYC stay
-    const calScroll = dialog.getByTestId('itinerary-calendar-scroll');
+    const calScroll = dialog.getByTestId('schedule-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
     await expect(dialog.getByText('August', { exact: true })).toBeVisible();
-    await expect(dialog.getByTestId('itinerary-kickoff-calendar')).toHaveText(
+    await expect(dialog.getByTestId('schedule-kickoff-calendar')).toHaveText(
       GARDEN_LEAVE_KICKOFF.label
     );
     await expect(
@@ -301,7 +327,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(
       dialog.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
     ).toBeVisible();
-    await expect(dialog.getByTestId('itinerary-finale-calendar')).toHaveText(
+    await expect(dialog.getByTestId('schedule-finale-calendar')).toHaveText(
       GARDEN_LEAVE_FINALE.label
     );
 
@@ -320,9 +346,9 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(dialog).toHaveCount(0);
 
     // Reopen and close via Close button
-    await itineraryBtn.click();
+    await scheduleBtn.click();
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close Itinerary' }).click();
+    await dialog.getByRole('button', { name: 'Close Schedule' }).click();
     await expect(dialog).toHaveCount(0);
 
     expect(errors).toEqual([]);
@@ -384,7 +410,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('encodes Done/Booked/TBD on lines, pins, landmass, and ItineraryModal while keeping MapHoverTooltip free of status pills', async ({
+  test('encodes Done/Booked/TBD on lines, pins, landmass, and ScheduleModal while keeping MapHoverTooltip free of status pills', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
@@ -453,10 +479,10 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(legTooltip).toContainText('Vail');
     await expect(legTooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
 
-    // Desktop Itinerary modal shows inline static status key and status-styled Calendar/List items
-    await page.getByRole('button', { name: 'Itinerary' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Itinerary' });
-    const desktopKey = dialog.getByTestId('itinerary-status-key-desktop');
+    // Desktop Schedule modal shows inline static status key and status-styled Calendar/List items
+    await page.getByRole('button', { name: 'Schedule' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Schedule' });
+    const desktopKey = dialog.getByTestId('schedule-status-key-desktop');
     await expect(desktopKey).toBeVisible();
     await expect(desktopKey.locator('button')).toHaveCount(0);
     await expect(dialog.locator('[data-status="done"]').first()).toBeVisible();
@@ -466,6 +492,30 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(desktopKey).toBeVisible();
     await expect(dialog.locator('[data-status="tbd"]').first()).toBeVisible();
 
+    expect(errors).toEqual([]);
+  });
+
+  test('RegionSelectorBar keeps Schedule tab visible without truncation or overflow on 360px mobile', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/gardenleave/');
+
+    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
+    await expect(scheduleBtn).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
+
+    const isTruncated = await scheduleBtn
+      .locator('span')
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(isTruncated).toBe(false);
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(hasOverflow).toBe(false);
     expect(errors).toEqual([]);
   });
 });

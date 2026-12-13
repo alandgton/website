@@ -16,7 +16,7 @@ import { useResolvedCities } from './hooks/useResolvedCities';
 import { computeAllCityStats, computeLegsByMode, formatNights } from './utils/itineraryStats';
 import { computeJourneyStatuses } from './utils/legStatus';
 import { CityPhotoPostcard } from './components/CityPhotoPostcard';
-import { ItineraryModal } from './components/ItineraryModal';
+import { ScheduleModal } from './components/ScheduleModal';
 import { RegionSelectorBar } from './components/RegionSelectorBar';
 import { JourneyPlayback } from './components/JourneyPlayback';
 import { TransitLegendBar } from './components/TransitLegendBar';
@@ -132,7 +132,7 @@ export const App: React.FC = () => {
   // Selection State
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
   const [selectedLegId, setSelectedLegId] = useState<number | null>(null);
-  const [isItineraryModalOpen, setIsItineraryModalOpen] = useState<boolean>(false);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState<boolean>(false);
 
   // HUD overlay refs for dynamic unobstructed-viewport centering during Journey Playback
   const headerRef = useRef<HTMLElement>(null);
@@ -540,7 +540,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top HUD: Title, Region Dropdown, Granularity, Itinerary & Grid Toggle (Centered Island) */}
+      {/* Top HUD: Title, Region Dropdown, Granularity, Schedule & Grid Toggle (Centered Island) */}
       <RegionSelectorBar
         containerRef={headerRef}
         title={MAP_TITLE}
@@ -550,11 +550,11 @@ export const App: React.FC = () => {
         granularity={granularity}
         isLoadingAdmin1={isLoadingAdmin1}
         showGraticule={showGraticule}
-        isItineraryOpen={isItineraryModalOpen}
+        isScheduleOpen={isScheduleModalOpen}
         onSelectRegion={handleSelectRegion}
         onChangeGranularity={setGranularity}
         onToggleGraticule={() => setShowGraticule((v) => !v)}
-        onOpenItinerary={() => setIsItineraryModalOpen((v) => !v)}
+        onOpenSchedule={() => setIsScheduleModalOpen((v) => !v)}
       />
 
       {/* Main Declarative SVG Map Canvas */}
@@ -608,9 +608,9 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Read-Only Centered Itinerary Modal (Calendar & Monthly List) */}
-        <ItineraryModal
-          isOpen={isItineraryModalOpen}
+        {/* Read-Only Centered Schedule Modal (Calendar & Monthly List) */}
+        <ScheduleModal
+          isOpen={isScheduleModalOpen}
           itinerary={ITINERARY_LEGS}
           kickoff={ITINERARY_KICKOFF}
           finale={ITINERARY_FINALE}
@@ -618,7 +618,7 @@ export const App: React.FC = () => {
           legStatuses={journeyStatuses.legStatuses}
           liveCurrentLegId={journeyStatuses.currentLegId}
           todayIso={journeyStatuses.todayIso}
-          onClose={() => setIsItineraryModalOpen(false)}
+          onClose={() => setIsScheduleModalOpen(false)}
         />
 
         {/* Loading / Geocoding Status Banners */}

@@ -5,7 +5,7 @@ import {
   HeaderDivider,
   MainBackLink,
 } from '../../shared/FloatingHeader';
-import { ItineraryPanel } from '../components/ItineraryModal';
+import { SchedulePanel } from '../components/ScheduleModal';
 import { GARDEN_LEAVE_FINALE, GARDEN_LEAVE_KICKOFF, ITINERARY } from '../config/itinerary.config';
 import { useResolvedCities } from '../hooks/useResolvedCities';
 import { computeJourneyStatuses } from '../utils/legStatus';
@@ -18,7 +18,7 @@ function getInitialModeFromUrl(): 'calendar' | 'list' {
 
 /**
  * Standalone shareable Garden Leave schedule page (`/gardenleave/schedule`),
- * rendering the shared ItineraryPanel card without loading the D3 map bundle.
+ * rendering the shared SchedulePanel card without loading the D3 map bundle.
  */
 export const SchedulePage: React.FC = () => {
   const { cities } = useResolvedCities(ITINERARY);
@@ -76,12 +76,12 @@ export const SchedulePage: React.FC = () => {
         </div>
       </header>
 
-      {/* Centered Itinerary Panel matching ItineraryModal */}
+      {/* Centered Schedule Panel matching ScheduleModal */}
       <main
         aria-label="Garden Leave Schedule"
         className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center p-3 sm:p-4"
       >
-        <ItineraryPanel
+        <SchedulePanel
           itinerary={ITINERARY}
           kickoff={GARDEN_LEAVE_KICKOFF}
           finale={GARDEN_LEAVE_FINALE}

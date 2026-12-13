@@ -23,11 +23,11 @@ interface RegionSelectorBarProps {
   granularity: MapGranularity;
   isLoadingAdmin1: boolean;
   showGraticule: boolean;
-  isItineraryOpen?: boolean;
+  isScheduleOpen?: boolean;
   onSelectRegion: (region: RegionCameraConfig) => void;
   onChangeGranularity: (granularity: MapGranularity) => void;
   onToggleGraticule: () => void;
-  onOpenItinerary: () => void;
+  onOpenSchedule: () => void;
   containerRef?: React.RefObject<HTMLElement>;
 }
 
@@ -61,11 +61,11 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
   granularity,
   isLoadingAdmin1,
   showGraticule,
-  isItineraryOpen = false,
+  isScheduleOpen = false,
   onSelectRegion,
   onChangeGranularity,
   onToggleGraticule,
-  onOpenItinerary,
+  onOpenSchedule,
   containerRef,
 }) => {
   const regionList = Object.values(regions);
@@ -168,7 +168,7 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
         <HeaderDivider />
         <div className="sm:hidden w-full h-px bg-slate-800/60" aria-hidden="true" />
 
-        {/* Map Controls & Itinerary (Mobile Row 2 / Desktop Right) */}
+        {/* Map Controls & Schedule (Mobile Row 2 / Desktop Right) */}
         <div className="w-full sm:w-auto flex items-center justify-between sm:justify-center gap-1.5 sm:gap-2 min-w-0">
           {/* Region Dropdown Menu */}
           <div ref={regionMenuRef} className="relative z-50 min-w-0">
@@ -313,24 +313,24 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
             )}
           </div>
 
-          {/* Itinerary Modal Trigger */}
+          {/* Schedule Modal Trigger */}
           <button
             type="button"
             onClick={() => {
               setIsRegionMenuOpen(false);
               setIsGranularityOpen(false);
-              onOpenItinerary();
+              onOpenSchedule();
             }}
-            title="View Full Itinerary"
-            aria-expanded={isItineraryOpen}
+            title="View Full Schedule"
+            aria-expanded={isScheduleOpen}
             className={`shrink-0 flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-medium transition ${
-              isItineraryOpen
+              isScheduleOpen
                 ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
                 : 'text-slate-300 hover:bg-slate-800 hover:text-white'
             }`}
           >
             <Calendar className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
-            <span>Itinerary</span>
+            <span>Schedule</span>
           </button>
 
           {/* Desktop Grid Toggle */}

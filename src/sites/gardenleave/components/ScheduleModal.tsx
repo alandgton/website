@@ -13,7 +13,7 @@ import {
   resolveLegStatus,
 } from '../utils/legStatus';
 
-export interface ItineraryPanelProps {
+export interface SchedulePanelProps {
   itinerary: ItineraryLegConfig[];
   homeCityId?: string;
   kickoff?: ItineraryMilestoneConfig;
@@ -29,7 +29,7 @@ export interface ItineraryPanelProps {
   onClose?: () => void;
 }
 
-interface ItineraryModalProps {
+interface ScheduleModalProps {
   isOpen: boolean;
   itinerary: ItineraryLegConfig[];
   homeCityId?: string;
@@ -546,7 +546,7 @@ function StatusPinGlyph({
   );
 }
 
-function ItineraryStatusKey({ mode }: { mode: 'calendar' | 'list' }) {
+function ScheduleStatusKey({ mode }: { mode: 'calendar' | 'list' }) {
   if (mode === 'calendar') {
     return (
       <>
@@ -614,7 +614,7 @@ function getCalendarBarClasses(status: LegStatus, isIntraday: boolean, idx: numb
   return 'bg-slate-950/25 border-dashed border-slate-500/75 text-slate-400';
 }
 
-export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
+export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   itinerary,
   homeCityId,
   kickoff,
@@ -907,7 +907,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
   return (
     <div
-      data-testid="itinerary-panel"
+      data-testid="schedule-panel"
       onClick={onClose ? (e) => e.stopPropagation() : undefined}
       className={`${className} rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100`}
     >
@@ -916,7 +916,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
           {/* Calendar | List Toggle */}
           <div
             role="tablist"
-            aria-label="Itinerary View"
+            aria-label="Schedule View"
             className="flex items-center rounded-lg border border-slate-800 bg-slate-950/80 p-0.5 shrink-0"
           >
             <button
@@ -951,10 +951,10 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
           {/* Static Read-Only Status Key (Desktop inline) */}
           <div
-            data-testid="itinerary-status-key-desktop"
+            data-testid="schedule-status-key-desktop"
             className="hidden sm:flex items-center gap-2.5 text-[11px] select-none cursor-default"
           >
-            <ItineraryStatusKey mode={activeMode} />
+            <ScheduleStatusKey mode={activeMode} />
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -969,7 +969,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Close Itinerary"
+                  aria-label="Close Schedule"
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -977,7 +977,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
               </>
             ) : (
               <span
-                data-testid="itinerary-stops-count"
+                data-testid="schedule-stops-count"
                 className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300"
               >
                 {itinerary.length} stops
@@ -988,10 +988,10 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
         {/* Static Read-Only Status Key (Mobile slim strip below header, keeping Close pinned top-right) */}
         <div
-          data-testid="itinerary-status-key-mobile"
+          data-testid="schedule-status-key-mobile"
           className="flex sm:hidden items-center justify-center gap-3 px-3 py-1.5 border-b border-slate-800/80 bg-slate-950/50 text-[11px] select-none cursor-default shrink-0"
         >
-          <ItineraryStatusKey mode={activeMode} />
+          <ScheduleStatusKey mode={activeMode} />
         </div>
 
         {/* Calendar View (Scrollable Multi-Month Sections with Sticky Left Gutter) */}
@@ -1011,7 +1011,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
             <div
               ref={calendarContainerRef}
-              data-testid="itinerary-calendar-scroll"
+              data-testid="schedule-calendar-scroll"
               onScroll={handleCalendarScroll}
               className="overflow-y-auto flex-1"
             >
@@ -1080,7 +1080,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         {preLeaveEndCol >= 0 && (
                           <div
                             aria-hidden="true"
-                            data-testid={isKickoffWeek ? 'itinerary-pre-leave-boundary' : undefined}
+                            data-testid={isKickoffWeek ? 'schedule-pre-leave-boundary' : undefined}
                             className="pointer-events-none absolute inset-0 grid grid-cols-7"
                           >
                             <div
@@ -1099,7 +1099,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         {postLeaveStartCol >= 0 && (
                           <div
                             aria-hidden="true"
-                            data-testid={isFinaleWeek ? 'itinerary-post-leave-boundary' : undefined}
+                            data-testid={isFinaleWeek ? 'schedule-post-leave-boundary' : undefined}
                             className="pointer-events-none absolute inset-0 grid grid-cols-7"
                           >
                             <div
@@ -1206,7 +1206,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         >
                           {isKickoffWeek && normalizedKickoff && (
                             <div
-                              data-testid="itinerary-kickoff-calendar"
+                              data-testid="schedule-kickoff-calendar"
                               style={{
                                 gridColumn: `1 / span ${kickoffExactCol + 1}`,
                               }}
@@ -1251,7 +1251,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
                           {isFinaleWeek && normalizedFinale && (
                             <div
-                              data-testid="itinerary-finale-calendar"
+                              data-testid="schedule-finale-calendar"
                               style={{
                                 gridColumn: `${finaleExactCol + 1} / span ${7 - finaleExactCol}`,
                               }}
@@ -1277,7 +1277,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
           /* List View (Monthly Agenda Timeline with Weekday M/D Dates) */
           <div
             ref={listContainerRef}
-            data-testid="itinerary-list-scroll"
+            data-testid="schedule-list-scroll"
             className="overflow-y-auto flex-1"
           >
             {groupedByMonth.map(({ ym, monthName, stays, hasKickoff, hasFinale }, mIdx) => {
@@ -1301,7 +1301,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                   >
                     {hasKickoff && normalizedKickoff && (
                       <div
-                        data-testid="itinerary-kickoff-list"
+                        data-testid="schedule-kickoff-list"
                         ref={isKickoffCurrent ? currentLegRowRef : undefined}
                         aria-current={isKickoffCurrent ? 'date' : undefined}
                         className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-amber-500/[0.08] ${
@@ -1378,7 +1378,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 
                     {hasFinale && normalizedFinale && (
                       <div
-                        data-testid="itinerary-finale-list"
+                        data-testid="schedule-finale-list"
                         ref={isFinaleCurrent ? currentLegRowRef : undefined}
                         aria-current={isFinaleCurrent ? 'date' : undefined}
                         className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-amber-500/[0.08] ${
@@ -1414,7 +1414,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   );
 };
 
-export const ItineraryModal: React.FC<ItineraryModalProps> = ({
+export const ScheduleModal: React.FC<ScheduleModalProps> = ({
   isOpen,
   itinerary,
   homeCityId,
@@ -1432,11 +1432,11 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Itinerary"
+      aria-label="Schedule"
       onClick={onClose}
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4 backdrop-blur-[2px]"
     >
-      <ItineraryPanel
+      <SchedulePanel
         isActive={isOpen}
         itinerary={itinerary}
         homeCityId={homeCityId}
