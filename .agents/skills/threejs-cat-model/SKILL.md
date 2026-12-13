@@ -28,7 +28,7 @@ Before authoring any 3D geometry or texture code, verify that the user has uploa
 | 4 | **Aerial / Top-Down Back & Scalp View** | Occiput cap color, count and spacing of dorsal scalp stripes, crown markings between ears, central spine patches, multi-tone coat accents (e.g., silver-pewter frost, mahogany undertones, tortie brindle flecks), and rump-to-tail base coat. |
 | 5 | **Back-of-Head / Nape &/or Closed-Eyes Closeup** | Whether the throat collar stops cleanly on the front/sides or wraps behind the neck, nape coat continuity, and flush closed-eyelid fur lightness & slit contour. |
 
-> Never invent unseen asymmetric markings without calling them out or confirming with the user.
+> Never invent unseen asymmetric markings without calling them out or confirming with the user. If the user uploads a `.zip` bundle of reference photos, extract it to the conversation scratch folder (`scratch/`) and inspect every extracted photo before writing any coat or geometry code.
 
 ### Upfront Clarification Questions (Ask Before Coding When Ambiguous)
 1. **Identity & UI Copy**: Cat's name, mood labels, and pointer/touch interaction hint copy.
@@ -41,33 +41,34 @@ Before authoring any 3D geometry or texture code, verify that the user has uploa
 
 ---
 
-## 2. Framework-Agnostic 4-Module Architecture
+## 2. Framework-Agnostic Multi-Cat Architecture
 
-Structure the implementation cleanly across four decoupled modules:
+Structure the implementation cleanly across decoupled shared engine modules and a per-cat registry:
 
-1. **`catConfig.ts`** — Pure data configuration:
-   - `CatCoatPalette`: 12–14 hex tokens covering base coat (`cream`, `creamShadow`), warm tones (`gingerLight`, `ginger`, `gingerDeep`), dark/tabby tones (`charcoalLight`/`charcoalHighlight`, `charcoal`, `charcoalDeep`), skin (`nosePink`, `earPink`), iris gradient (`eyeInner`, `eyeOuter`), and plinth/cushion stage (`cushionBase`, `cushionAccent`).
-   - Display strings (`name`, `desktopHint`, `touchHint`) and optional build scalars.
-2. **`catTextures.ts`** — Procedural `CanvasTexture` generators using deterministic 3D `valueNoise3` + `fbm3` + hair-strand noise (no external image texture downloads):
-   - `createHeadTexture(palette, w, h)` — Equirectangular sphere map driven by unit direction `(nx, ny, nz)`.
-   - `createTorsoTexture(palette, w, h)` — Cylindrical map driven by angle `phi -> (nx = sin(phi), nz = cos(phi))` and height `ny in [-1, 1]`.
-   - `createForelegTexture(palette, side, size)` — Cylindrical arm map (`v = 0` wrist to `v = 1` shoulder cap).
-   - `createHindLegTexture(palette, side, size)` — Swept-tube map (`v = 0` upper thigh/hock inside torso to `v = 1` front paw tip).
-   - `createTailTexture(palette)`, `createSolidFurTexture(palette, tone)`, `createFurBumpTexture()`, `createFurHeightAlphaTexture()`, and `createCatEyeTexture(palette, w, h)`.
+1. **`catConfig.ts`** (or host `home.config.ts`) — Pure data configuration:
+   - `CatId`, `CatCoatPalette` (12–14 hex tokens covering base coat `cream` / `creamShadow`, warm/accent tones `gingerLight` / `ginger` / `gingerDeep`, dark/cool tones `charcoalLight` / `charcoalHighlight` / `charcoal` / `charcoalDeep`, skin `nosePink` / `earPink`, iris gradient `eyeInner` / `eyeOuter`, and stage `cushionBase` / `cushionAccent`), and `HomeCatConfig` (`id`, `name`, `coatLabel`, `swatchColors`, hints, `palette`).
+2. **`sharedTextures.ts`** — Deterministic 3D `valueNoise3` + `fbm3` + hair-strand helpers and shared non-coat `CanvasTexture` generators (no external image downloads):
+   - `createFurBumpTexture()`, `createFurHeightAlphaTexture()`, `createCatEyeTexture(palette, w, h)`, `createCushionFabricTexture(palette)`, `createContactShadowTexture()`, `createHeartParticleTexture()`, and `createSparkleParticleTexture()`.
    - Use adaptive bake resolution on mobile/compact viewports (`512×256` coats, `256×128` eyes) vs desktop (`1024×512` coats, `512×256` eyes), and mark color textures `THREE.SRGBColorSpace` (linear for height/bump data maps).
-3. **`buildCatRig.ts`** — Procedural geometry sculptors, Lengyel multi-shell volumetric fur attachment, articulated pivots, and clean `.dispose()`:
-   - Returns `{ root, catRoot, bodyGroup, headPivot, leftEarPivot, rightEarPivot, leftEyeBall, rightEyeBall, leftUpperLid, rightUpperLid, leftLowerLid, rightLowerLid, leftFrontPawPivot, rightFrontPawPivot, pettableMeshes, updateTail, dispose }`.
-4. **`CatSceneController.ts`** — Self-contained scene lifecycle controller (`container: HTMLElement`, `palette`, `onStatusChange?`):
+3. **`cats/` Registry (`types.ts`, `<catId>.ts`, `index.ts`)** — Per-cat procedural coat & proportions decoupled from the rig builder:
+   - `types.ts`: `CatBuildProfile`, `CatMaterialProfile` (`sheenTint`, `eyelidUndercoatShade`, `eyelidRimColor`, `innerEarSheenColor`, `mouthCleftColor`, `earHairColor`), `CatCoatTextures`, and `CatDefinition`.
+   - `<catId>.ts`: Each cat's equirectangular head map (`(nx, ny, nz)`), cylindrical torso map (`phi -> (sin(phi), cos(phi))`, `ny in [-1, 1]`), foreleg (`v = 0` wrist to `v = 1` shoulder), swept-tube hind-leg (`v = 0` thigh root to `v = 1` paw tip), tail, and solid ear/paw/eyelid textures, plus its `CatBuildProfile` and `CatMaterialProfile`.
+   - `index.ts`: `CAT_REGISTRY` and `getCatDefinition(catId)` so adding a new cat requires zero per-cat `if/else` branching in `buildCatRig.ts`.
+4. **`buildCatRig.ts`** — Procedural geometry sculptors, Lengyel multi-shell volumetric fur attachment, articulated pivots, and clean `.dispose()`:
+   - Resolves `getCatDefinition(catId)` and returns `{ root, catRoot, bodyGroup, headPivot, leftEarPivot, rightEarPivot, leftEyeBall, rightEyeBall, leftUpperLid, rightUpperLid, leftLowerLid, rightLowerLid, leftFrontPawPivot, rightFrontPawPivot, frontPawRestY, earBaseTiltZ, pettableMeshes, updateTail, dispose }`.
+5. **`CatScene.ts`** — Self-contained scene lifecycle controller (`container: HTMLElement`, `palette`, `catId?`, `coatLabel?`, `onStatusChange?`):
    - `THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })` with `SRGBColorSpace`, `ACESFilmicToneMapping`, `PCFSoftShadowMap`, pixel ratio clamped (`<= 1.5` mobile, `<= 2.0` desktop).
    - Lightweight procedural `PMREMGenerator` softbox studio environment + 4 lights: `HemisphereLight`, shadow-casting warm `keyLight` (`(2.4, 3.7, 3.1)`), cool `rimLight` (`(-2.4, 3.0, -2.5)`), front `fillLight`, and interactive `touchGlowLight`.
    - Pointer raycasting against `pettableMeshes`: dragging over the cat strokes/pets (zones `'head' | 'chin' | 'back' | 'tail'`); dragging outside orbits camera yaw and pitch smoothly (support high overhead orbit up to `~1.18 rad` for aerial inspection).
-   - Frame-rate-independent exponential damping (`damp`) for breathing, purring jitter, happy front-paw kneading (`leftFrontPawPivot.position.y`), blink & slow-blink squint, ear twitches, and tail sway.
+   - Frame-rate-independent exponential damping (`damp`) for breathing, purring jitter, happy front-paw kneading (`rig.frontPawRestY`), blink & slow-blink squint, ear twitches (`rig.earBaseTiltZ`), and tail sway.
    - `ResizeObserver` + `IntersectionObserver` (pause RAF loop when offscreen or `document.hidden`), WebGL context loss/restored handlers, and complete GPU `.dispose()`.
 
-### Mandatory Automation & Testing Hooks
+### Mandatory Automation & Testing Hooks + Tab-Switch Paint Barrier
 Always expose discrete state attributes on the scene mount container so headless tests and screenshot harnesses never rely on arbitrary sleeps:
+- `data-cat-id="<id>"` — active cat identifier when hosting multiple cats.
 - `data-cat-state="loading" | "ready"` — set `"ready"` immediately after the initial `renderer.render(scene, camera)` completes.
 - `data-cat-mood="relaxed" | "curious" | "purring" | "blissful"` — update only on state changes (zero per-frame DOM thrashing).
+- **Multi-Cat Tab-Switch Paint Barrier**: When switching between cats on the same page, the lazy `CatScene` ES module is already cached and resolves in a microtask—so a single `requestAnimationFrame` executes synchronous CPU texture baking *before* the browser paints the loading overlay. Key the host card by active cat (`key={activeCat.id}`) and yield through a **double-`requestAnimationFrame` barrier** (`rAF #1` lets the browser paint `"Waking up <Name>…"`, `rAF #2` runs `new CatScene(...)`) before fading to `"ready"`.
 
 ---
 
@@ -116,9 +117,17 @@ These eight constraints directly prevent every visual, anatomical, and shader de
 - **Verify Outward Triangle Winding**: With `sideVec = (+1, 0, 0)` orthogonalized against `tan` and `upVec = tan × sideVec`, use `indices.push(a, d, b, b, d, c)` so every vertex normal points strictly outward (`minOutwardDot > +0.74`). Inverted winding `(a, b, d)` culls the front wall and extrudes fur shells inward into a hollow ring!
 - Wrap upper-rear hock coat textures **360°** around `v < 0.42..0.56` before feathering into snowy-white feet/paws so strong rear `rimLight` never illuminates a bright white crescent beneath a dark hip, and verify tail `controlPoints[0..1]` clear the left rear hock (`dist > sumRadii`).
 
-### Invariant 8: Landmark-Anchored Facial Coat & Shadow-Clean Volumetric Fur
-- Anchor facial blaze edges, brow flames, inner-eye tear lines, and soft whisker-pad smudges directly to the sphere coordinates of the eye sockets (`nx ≈ ±0.205, ny ≈ +0.041`) and nose pad (`ny ≈ -0.18`). Soften dark whisker-pad smudges rather than feeding them into heavy tabby darkness masks.
+### Invariant 8: Handedness, Landmark-Anchored Facial Coat, Material Tokens & Shadow-Clean Fur
+- **World Handedness Convention**: The cat faces `+Z`, so **`+X` = Cat's Left (Viewer's Right)** and **`-X` = Cat's Right (Viewer's Left)**. Always verify asymmetric facial patches, ear markings, and flank spots against this convention so left and right flanks are never mirrored.
+- Anchor facial blaze edges, brow flames, inner-eye tear lines, and soft whisker-pad smudges directly to the sphere coordinates of the eye sockets (`nx ≈ ±0.205, ny ≈ +0.041`) and nose pad (`ny ≈ -0.18`). Soften dark whisker-pad smudges rather than feeding them into heavy tabby darkness masks. For bicolor/white-jawed cats, extend white lower-cheek and chin masks smoothly past `nz = 0` (`nz > -0.45..-0.52`) so side-bottom jaw curves do not pick up an unintended dark "chin strap".
+- Parameterize `CatMaterialProfile` tokens (`sheenTint`, `eyelidUndercoatShade`, `eyelidRimColor`, `innerEarSheenColor`, `mouthCleftColor`, `earHairColor`) per cat so cool slate/bicolor coats use cool sheen/rims and soft rose/taupe accents rather than warm calico defaults.
 - Stack 4–6 Lengyel volumetric fur shells (`alphaMap` + progressive `alphaTest = 0.14..0.72` + root-to-tip `aoShade = 0.85..1.04`) with **`receiveShadow = true` on every shell** to avoid chin-shadow speckle artifacts.
+
+### Invariant 9: Proportional Body-Build Scaling (Slimmer or Stouter Cats Without Breaking Seams)
+- To scale body build via `CatBuildProfile` without breaking Invariants 1–7:
+  1. **Torso & Uniform Head**: Blend torso radial `pt.x` from `torsoBodyScale` to `torsoNeckScale` across `t = 0.68..0.96` (`0.79 -> 0.92` for sleek builds), scale `dorsalArch` by `torsoDepthScale`, and apply a **uniform** `headScale` on `headPivot` (`0.91` for sleek builds) so blunt muzzle, concentric eyelids, and deep ear bases remain undistorted.
+  2. **Re-Align Rear Nape Crossing**: Whenever changing `headScale`, `torsoNeckScale`, or `headPivotY`/`headPivotZ`, re-verify in Tier 1 that the head's rear nape curve crosses the torso around `uy ≈ -0.30..-0.40` (`y ≈ 1.00..1.03`), leaving the skull's internal tuck rim (`uy ≈ -0.64`) safely buried inside the torso with zero horizontal rear crease.
+  3. **Paired Limb & Paw Rest**: Scale foreleg radii, `forelegX`/`forelegZ`, `forelegCurveZScale`, `hindXScale`/`hindZScale`/`hindRadiusScale`, `pawScale`, and `tailRadiusScale`/`tailCurveScale` together, and pass `rig.frontPawRestY` into `CatScene` kneading animations so paws never float or sink into the cushion.
 
 ---
 
@@ -152,6 +161,7 @@ const URL = process.env.CAT_URL || 'http://127.0.0.1:4174/home/';
 const OUT = process.env.OUT_DIR || '/tmp/cat-inspect';
 
 const browser = await chromium.launch({
+  channel: process.env.CI ? undefined : 'chrome', // use local Chrome when chromium_headless_shell isn't installed
   headless: true,
   args: ['--use-gl=angle', '--enable-webgl'],
 });
@@ -159,11 +169,18 @@ const browser = await chromium.launch({
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() === 'error') {
+      const url = m.location()?.url ?? '';
+      if (url.endsWith('/favicon.ico')) return;
+      errors.push(m.text());
+    }
+  });
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelector('[data-cat-state="ready"]') !== null, { timeout: 10000 });
+  await page.waitForTimeout(350); // allow CSS duration-300 fade-in to reach full opacity before first capture
 
   const container = page.locator('[data-cat-state="ready"]').first();
   const canvas = container.locator('canvas').first();
