@@ -22,7 +22,7 @@ const ProfileAvatar: React.FC<ProfileAvatarProps> = ({ photoUrl, photoAlt }) => 
       <img
         src={photoUrl}
         alt={photoAlt}
-        className="h-12 w-12 sm:h-14 sm:w-14 rounded-full border border-sky-400/35 object-cover shrink-0"
+        className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl border border-sky-400/35 object-cover shrink-0"
       />
     );
   }
@@ -31,7 +31,7 @@ const ProfileAvatar: React.FC<ProfileAvatarProps> = ({ photoUrl, photoAlt }) => 
     <div
       role="img"
       aria-label={photoAlt}
-      className="h-12 w-12 sm:h-14 sm:w-14 rounded-full border border-sky-400/35 bg-gradient-to-br from-sky-500/20 via-slate-900 to-slate-950 flex items-center justify-center shrink-0"
+      className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl border border-sky-400/35 bg-gradient-to-br from-sky-500/20 via-slate-900 to-slate-950 flex items-center justify-center shrink-0"
     >
       <User className="h-5 w-5 sm:h-6 sm:w-6 text-sky-300/85" aria-hidden="true" />
     </div>
