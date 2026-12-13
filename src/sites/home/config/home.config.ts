@@ -51,7 +51,8 @@ export interface HomeCatConfig {
 export const HOME_PROFILE_CONFIG: HomeProfileConfig = {
   name: 'Alan Ton',
   subtitle: 'Based in NYC',
-  photoAlt: 'Alan Ton portrait placeholder',
+  photoUrl: '/home/profile.jpg',
+  photoAlt: 'Alan Ton',
 };
 
 /**

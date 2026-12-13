@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { HOME_PROFILE_CONFIG } from '../src/sites/home/config/home.config';
 import { trackRuntimeErrors } from './helpers';
 
 test.describe('alanton.at — Landing, Home & Document Titles', () => {
@@ -141,7 +142,13 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(header.getByRole('heading', { name: 'Alan Ton @ Home' })).toBeVisible();
 
     const profile = page.getByRole('region', { name: 'Profile' });
-    await expect(profile.getByRole('img', { name: 'Alan Ton portrait placeholder' })).toBeVisible();
+    const avatar = profile.getByRole('img', { name: HOME_PROFILE_CONFIG.photoAlt });
+    await expect(avatar).toBeVisible();
+    if (HOME_PROFILE_CONFIG.photoUrl) {
+      await expect(avatar).toHaveAttribute('src', HOME_PROFILE_CONFIG.photoUrl);
+      const loadedWidth = await avatar.evaluate((el) => (el as HTMLImageElement).naturalWidth);
+      expect(loadedWidth).toBeGreaterThan(0);
+    }
     await expect(profile.getByRole('heading', { name: 'Alan Ton' })).toBeVisible();
     await expect(profile.getByText('Based in NYC')).toBeVisible();
     await expect(profile.getByRole('link')).toHaveCount(0);
@@ -168,7 +175,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     const headerBox = await page.locator('header').boundingBox();
     const profile = page.getByRole('region', { name: 'Profile' });
     const profileBox = await profile.boundingBox();
-    const avatarBox = await profile.getByRole('img', { name: 'Alan Ton portrait placeholder' }).boundingBox();
+    const avatarBox = await profile.getByRole('img', { name: HOME_PROFILE_CONFIG.photoAlt }).boundingBox();
     expect(headerBox).not.toBeNull();
     expect(profileBox).not.toBeNull();
     expect(avatarBox).not.toBeNull();
