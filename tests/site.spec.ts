@@ -150,7 +150,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
       expect(loadedWidth).toBeGreaterThan(0);
     }
     await expect(profile.getByRole('heading', { name: 'Alan Ton' })).toBeVisible();
-    await expect(profile.getByText('Based in NYC')).toBeVisible();
+    await expect(profile.getByText(HOME_PROFILE_CONFIG.subtitle)).toBeVisible();
     await expect(profile.getByRole('link')).toHaveCount(0);
 
     // No WIP placeholder, hobbies, Garden Leave copy, social links, or map SVG on /home/
