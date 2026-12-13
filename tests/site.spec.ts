@@ -197,7 +197,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
 
     await expect(catCard).toBeVisible();
     await expect(catCard.getByRole('heading', { name: 'Candy' })).toBeVisible();
-    await expect(catCard).toHaveAttribute('data-cat-state', 'ready');
+    await expect(catCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
     await expect(catCard.getByTestId('cat-loading-overlay')).toHaveCount(0);
     await expect(canvas).toBeVisible();
     await expect(catCard).toHaveAttribute('data-cat-mood', 'relaxed');

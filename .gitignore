@@ -5,6 +5,7 @@ dist/
 *.local
 ARCHITECTURE_AND_LEARNINGS.md
 FEATURE_RECOMMENDATIONS.md
+SCHEDULE_ASSUMPTIONS.md
 photos/raw/*
 !photos/raw/README.md
 test-results/

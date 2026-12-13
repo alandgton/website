@@ -8,6 +8,19 @@ import {
   resolveLegStatus,
 } from '../utils/legStatus';
 
+export interface ItineraryPanelProps {
+  itinerary: ItineraryLegConfig[];
+  cities: Record<string, CityConfig>;
+  legStatuses?: Record<number, LegStatus>;
+  liveCurrentLegId?: number | null;
+  todayIso?: string;
+  initialMode?: 'calendar' | 'list';
+  isActive?: boolean;
+  className?: string;
+  /** When provided, renders the modal Close (X) button and enables Escape-to-close. */
+  onClose?: () => void;
+}
+
 interface ItineraryModalProps {
   isOpen: boolean;
   itinerary: ItineraryLegConfig[];
@@ -373,13 +386,15 @@ function getCalendarBarClasses(status: LegStatus, isIntraday: boolean, idx: numb
   return 'bg-slate-950/25 border-dashed border-slate-500/75 text-slate-400';
 }
 
-export const ItineraryModal: React.FC<ItineraryModalProps> = ({
-  isOpen,
+export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   itinerary,
   cities,
   legStatuses,
   liveCurrentLegId,
   todayIso: todayIsoProp,
+  initialMode = 'calendar',
+  isActive = true,
+  className = 'w-full max-w-xl max-h-[82dvh]',
   onClose,
 }) => {
   const months = useMemo<TripMonth[]>(() => {
@@ -401,7 +416,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
     return list;
   }, [itinerary]);
 
-  const [activeMode, setActiveMode] = useState<'calendar' | 'list'>('calendar');
+  const [activeMode, setActiveMode] = useState<'calendar' | 'list'>(initialMode);
 
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const currentCalendarRowRef = useRef<HTMLDivElement>(null);
@@ -428,12 +443,12 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen) return;
-    setActiveMode('calendar');
-  }, [isOpen]);
+    if (!isActive) return;
+    setActiveMode(initialMode);
+  }, [initialMode, isActive]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isActive || !onClose) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -441,7 +456,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isActive, onClose]);
 
   const legsWithSpan = useMemo(
     () =>
@@ -577,30 +592,24 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   }, []);
 
   useLayoutEffect(() => {
-    if (!isOpen || activeMode !== 'calendar') return;
+    if (!isActive || activeMode !== 'calendar') return;
     centerRowInScrollContainer(calendarContainerRef.current, currentCalendarRowRef.current);
     updateCalendarScrollSpy();
-  }, [isOpen, activeMode, continuousWeeks, todayIso, updateCalendarScrollSpy]);
+  }, [isActive, activeMode, continuousWeeks, todayIso, updateCalendarScrollSpy]);
 
   useLayoutEffect(() => {
-    if (!isOpen || activeMode !== 'list') return;
+    if (!isActive || activeMode !== 'list') return;
     centerRowInScrollContainer(listContainerRef.current, currentLegRowRef.current);
-  }, [isOpen, activeMode, currentLegId]);
+  }, [isActive, activeMode, currentLegId]);
 
-  if (!isOpen) return null;
+  if (!isActive) return null;
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Itinerary"
-      onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4 backdrop-blur-[2px]"
+      data-testid="itinerary-panel"
+      onClick={onClose ? (e) => e.stopPropagation() : undefined}
+      className={`${className} rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100`}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[82dvh] rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100"
-      >
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-slate-800 shrink-0">
           {/* Calendar | List Toggle */}
@@ -648,20 +657,31 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {activeMode === 'list' && (
-              <span className="hidden md:inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300">
+            {onClose ? (
+              <>
+                {activeMode === 'list' && (
+                  <span className="hidden md:inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300">
+                    {itinerary.length} stops
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Itinerary"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <span
+                data-testid="itinerary-stops-count"
+                className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300"
+              >
                 {itinerary.length} stops
               </span>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Itinerary"
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </div>
 
@@ -889,7 +909,38 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
             ))}
           </div>
         )}
-      </div>
+    </div>
+  );
+};
+
+export const ItineraryModal: React.FC<ItineraryModalProps> = ({
+  isOpen,
+  itinerary,
+  cities,
+  legStatuses,
+  liveCurrentLegId,
+  todayIso,
+  onClose,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Itinerary"
+      onClick={onClose}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4 backdrop-blur-[2px]"
+    >
+      <ItineraryPanel
+        isActive={isOpen}
+        itinerary={itinerary}
+        cities={cities}
+        legStatuses={legStatuses}
+        liveCurrentLegId={liveCurrentLegId}
+        todayIso={todayIso}
+        onClose={onClose}
+      />
     </div>
   );
 };

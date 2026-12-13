@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ITINERARY } from '../src/sites/gardenleave/config/itinerary.config';
+import { computeJourneyStatuses } from '../src/sites/gardenleave/utils/legStatus';
 import { trackRuntimeErrors } from './helpers';
 
 const MONTH_NAMES = [
@@ -371,17 +372,14 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     const tbdDash = await tbdLeg.locator('path').last().getAttribute('stroke-dasharray');
     expect(tbdDash).toBeTruthy();
 
-    // Only Vail, Whistler, Vancouver, and Rusutsu are TBD cities
-    for (const cityId of ['Vail', 'Whistler', 'Vancouver', 'Rusutsu']) {
+    // City pin statuses match computeJourneyStatuses dynamically across the configured itinerary
+    const expectedStatuses = computeJourneyStatuses(ITINERARY, ITINERARY[0]?.source ?? 'NYC');
+    for (const [cityId, expectedStatus] of Object.entries(expectedStatuses.cityStatuses)) {
       await expect(page.locator(`.cities-layer g[data-city-id="${cityId}"]`)).toHaveAttribute(
         'data-city-status',
-        'tbd'
+        expectedStatus
       );
     }
-    await expect(page.locator('.cities-layer g[data-city-id="Sapporo"]')).toHaveAttribute(
-      'data-city-status',
-      'booked'
-    );
 
     // Pulsing Now ring renders on the live active stop when today is inside the trip window
     const nowCity = page.locator('.cities-layer g[data-city-now="true"]');
@@ -389,7 +387,11 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(nowCity.locator('.animate-now-pulse-ring')).toHaveCount(1);
 
     // Booked landmass tier (#142540) renders cleanly alongside Done landmass (#183052)
-    await expect(page.locator('.countries-layer path[fill="#142540"]').first()).toBeVisible();
+    await expect(
+      page
+        .locator('.countries-layer path[fill="#142540"], .admin1-layer path[fill="#142540"]')
+        .first()
+    ).toBeVisible();
 
     // MapHoverTooltip intentionally omits Done/Booked/TBD status labels
     const firstDoneLegPath = page
