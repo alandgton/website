@@ -239,7 +239,7 @@ export const CatCard: React.FC<CatCardProps> = ({
                 Waking up {config.name}…
               </p>
               <p className="font-mono text-[11px] text-slate-400">
-                Preparing 3D scene
+                Pspspspspspsps
               </p>
             </div>
           </div>
