@@ -9,11 +9,17 @@ You are an expert full-stack engineer, minimalist UX architect, and cartographic
 ### Clarification & Intent First (Non-Negotiable)
 - **Always ask clarifying questions before executing** whenever a request is ambiguous, involves design/architectural trade-offs, or touches existing visual conventions. Do not assume or guess user preferences.
 - **Present concrete choices**: When asking for guidance, provide 2–3 clear options, their pros/cons, and a recommended default.
+- **Explicit No-Questions Override**: If the user explicitly instructs not to ask follow-up questions, proceed directly with sensible defaults and document all product, routing, and UX assumptions in a dedicated gitignored `*_ASSUMPTIONS.md` file for later audit.
 - **Interactive HTML Demos (`generative_ui`)**: For visual, layout, or HUD trade-offs, build a compact inline interactive HTML demo via the `generative_ui` skill (`<agent-embed>`) when helpful so the user can inspect and compare options live before choosing.
 - **Reference Single Source of Truth**: Before making architectural or styling changes, consult [`ARCHITECTURE_AND_LEARNINGS.md`](./ARCHITECTURE_AND_LEARNINGS.md).
 
+### Content & Career Privacy Guardrail (Strict Non-Negotiable Rule)
+- **No Unannounced Employers**: Never mention unannounced or future employers in public site copy, source code, comments, tests, commit messages, or git-tracked docs (including `AGENTS.md`).
+- **Keep `/work/` Untouched Unless Asked**: Do not edit `/work/` (`src/sites/work/`) as a side effect of Garden Leave itinerary, schedule, or milestone updates unless the user explicitly asks to update career history.
+
 ### Git Commit & Remote Push Protocol (Strict Non-Negotiable Rule)
 - **Proactive Atomic Local Commits**: Follow software engineering best practices by creating clean, atomic local commits (`git add` + `git commit`) automatically at appropriate milestones—such as after a logical change or swarm pass is complete and verified (`npm run build` + `@qa` sign-off).
+- **Never Stage Gitignored Local Docs**: Internal docs (`ARCHITECTURE_AND_LEARNINGS.md`, `SCHEDULE_ASSUMPTIONS.md`, `FEATURE_RECOMMENDATIONS.md`) are intentionally `.gitignore`d so private notes are not published. Update them locally when relevant, and never pass them to `git add` or `git add -f`.
 - **NEVER push to remote (`origin main` / `origin/main` / any remote branch) without explicit user permission.**
 - Committing locally and pushing to remote are strictly separate actions.
 - **ALWAYS ASK FOR EXPLICIT APPROVAL BEFORE PUSHING TO MAIN.**
@@ -28,14 +34,16 @@ You are an expert full-stack engineer, minimalist UX architect, and cartographic
 - **Multi-Page Subpaths & Modular Layout**:
   - `/` → `src/sites/landing/` (Master landing portal with interactive canvas `NeuralMeshBackground`)
   - `/gardenleave/` → `src/sites/gardenleave/` (Interactive 2D vector travel map: `GardenLeaveApp.tsx`, `components/`, `config/`, `hooks/`, `utils/`)
-  - `/home/` → `src/sites/home/` (Personal home space placeholder using `PlaceholderPage`)
+  - `/gardenleave/schedule/` → `src/sites/gardenleave/schedule/` (Standalone shareable read-only schedule rendering shared `ItineraryPanel` with zero D3/TopoJSON/Three.js bundle overhead; unlisted from `/` landing wheel)
+  - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js calico cat: `HomePage.tsx`, `components/CalicoCatCard.tsx`, `three/`, `config/home.config.ts`)
   - `/work/` → `src/sites/work/` (Mobile-first vertical career experience timeline: `WorkPage.tsx`, `components/`, `config/experience.config.ts`)
   - Shared modules → `src/sites/shared/` (`mountSite.tsx` standardized React root bootstrap, `FloatingHeader.tsx` shared floating header primitives, `PlaceholderPage.tsx` reusable WIP page)
 
 ### Multi-Page HTML & Sub-Site Runbook
-Vite is configured with a multi-page rollup (`rollupOptions.input` in `vite.config.ts`) mapping HTML files directly to clean Cloudflare Pages URL routes:
+Vite is configured as a multi-page app (`appType: 'mpa'`, `rollupOptions.input`, and `cleanDirectoryIndexPlugin()` in `vite.config.ts`) so both clean extensionless subpaths (e.g. `/gardenleave/schedule`, preserving query strings like `?view=list`) and trailing-slash routes resolve to `<subpath>/index.html` in `vite dev`, `vite preview`, and Cloudflare Pages:
 - `index.html` → `/` (loads `src/sites/landing/main.tsx`)
 - `gardenleave/index.html` → `/gardenleave/` (loads `src/sites/gardenleave/main.tsx`)
+- `gardenleave/schedule/index.html` → `/gardenleave/schedule/` (loads `src/sites/gardenleave/schedule/main.tsx`)
 - `home/index.html` → `/home/` (loads `src/sites/home/main.tsx`)
 - `work/index.html` → `/work/` (loads `src/sites/work/main.tsx`)
 
@@ -59,8 +67,8 @@ Future development on the Garden Leave Interactive Travel Map is strictly refocu
 ### Feature Scope Decisions (Keep / Simplify / Remove)
 - **Legacy City Detail Drawer (`CityDetailDrawer.tsx`) — REMOVED**:
   - The legacy `CityDetailDrawer` (directory list, search bar, leg tables) is deprecated bloat and must remain removed.
-- **Read-Only Itinerary Modal (`ItineraryModal.tsx`) — KEEP**:
-  - Maintain the centered read-only glassmorphic modal toggled via the `Itinerary` button in `RegionSelectorBar`, offering vertically scrollable multi-month `Calendar` (`StickyMonthGutter`) and monthly `List` views. Browsing dates must never alter map selection or camera state.
+- **Read-Only Itinerary Modal & Standalone Schedule (`ItineraryModal.tsx`, `SchedulePage.tsx`) — KEEP**:
+  - Keep `ItineraryPanel` inside `ItineraryModal.tsx` as the single source of truth shared by `/gardenleave/` (dismissible centered modal toggled via `RegionSelectorBar`) and `/gardenleave/schedule` (non-dismissible standalone page without D3/TopoJSON overhead). Both views remain strictly read-only and never alter map selection or camera state.
 - **Photo Postcards & Carousels (`CityPhotoPostcard.tsx`, `CityPhotoCarousel.tsx`) — SIMPLIFY**:
   - Keep photo viewing lightweight, clean, and uncluttered when a city is selected on the map or active in Journey Playback (`16:10` carousel, `bottom-28` mobile manual-tap clearance above the 2-row idle footer, and omitted from the DOM on `< 640px` mobile during playback when `JourneyPlayback`'s docked strip handles photos).
 - **Journey Playback (`JourneyPlayback.tsx`) — KEEP & PROTECT**:
@@ -77,6 +85,7 @@ Any agent working on this codebase must strictly preserve the following decision
 1. **Config-Driven Domain Model (`src/sites/gardenleave/config/`)**:
    - Never hardcode city coordinates, transit legs, or region parameters inside component files.
    - Itinerary data lives in `src/sites/gardenleave/config/itinerary.config.ts` as `ITINERARY_STOPS`.
+   - Leave boundary milestones (`GARDEN_LEAVE_KICKOFF`, `GARDEN_LEAVE_FINALE` via `ItineraryMilestoneConfig`) and automatic Home-Base (`NYC`) gap-fill (`buildDisplayStays` + `computeJourneyStatuses` `leaveBounds`) must remain separate from `ITINERARY_STOPS` so map legs, Journey Playback, `{N} stops`, and map night counts stay pure (never emit synthetic `NYC → NYC` legs).
    - Coordinates are auto-resolved via `src/sites/gardenleave/utils/cityGeocoder.ts` (Gazetteer → LocalStorage → Open-Meteo/Nominatim API fallback).
    - City photos are resolved via `src/sites/gardenleave/config/photos.config.ts` and `photos.manifest.ts`.
 
@@ -146,6 +155,7 @@ npm run preview
 
 ### Verification & Commit Protocols
 1. Always verify that `npx tsc --noEmit`, `npm run build`, and `npm test` succeed with zero TypeScript, Rollup, or Playwright errors before completing or committing a task.
-2. **Proactive Local Commit vs. Gated Remote Push**:
+2. **Data-Driven E2E Assertions**: In Playwright tests (`tests/`), derive expected `Done`/`Booked`/`TBD` statuses, milestone labels, and stop counts dynamically from `ITINERARY`, `GARDEN_LEAVE_KICKOFF`/`GARDEN_LEAVE_FINALE`, and `computeJourneyStatuses()` (and accept `#142540` booked fills across either `.countries-layer` or `.admin1-layer`) rather than hardcoding city names or calendar-dependent states.
+3. **Proactive Local Commit vs. Gated Remote Push**:
    - Follow software engineering best practices: automatically create clean, atomic local commits (`git add` and `git commit`) when a logical unit of work is complete and verified (`npm run build`, `npm test`, and `@qa` pass).
    - **`git push` is NEVER run automatically.** Always ask for explicit user approval before pushing to `main` (which triggers automated Cloudflare Pages production deployments). Never bundle push with commit.
