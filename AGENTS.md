@@ -35,7 +35,7 @@ You are an expert full-stack engineer, minimalist UX architect, and cartographic
   - `/` → `src/sites/landing/` (Master landing portal with interactive canvas `NeuralMeshBackground`)
   - `/gardenleave/` → `src/sites/gardenleave/` (Interactive 2D vector travel map: `GardenLeaveApp.tsx`, `components/`, `config/`, `hooks/`, `utils/`)
   - `/gardenleave/schedule/` → `src/sites/gardenleave/schedule/` (Standalone shareable read-only schedule rendering shared `ItineraryPanel` with zero D3/TopoJSON/Three.js bundle overhead; unlisted from `/` landing wheel)
-  - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js calico cat: `HomePage.tsx`, `components/CalicoCatCard.tsx`, `three/`, `config/home.config.ts`)
+  - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js interactive cats — Candy & Gilbert: `HomePage.tsx`, `components/CatCard.tsx`, `three/` (`CatScene.ts`, `buildCatRig.ts`, `sharedTextures.ts`, `cats/`), `config/home.config.ts`)
   - `/work/` → `src/sites/work/` (Mobile-first vertical career experience timeline: `WorkPage.tsx`, `components/`, `config/experience.config.ts`)
   - Shared modules → `src/sites/shared/` (`mountSite.tsx` standardized React root bootstrap, `FloatingHeader.tsx` shared floating header primitives, `PlaceholderPage.tsx` reusable WIP page)
 

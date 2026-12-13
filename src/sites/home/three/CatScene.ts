@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { CalicoCoatPalette, CatId } from '../config/home.config';
-import { buildCalicoCat, type CalicoCatRig, type PetZone } from './buildCalicoCat';
+import type { CatCoatPalette, CatId } from '../config/home.config';
+import { buildCatRig, type CatRig, type PetZone } from './buildCatRig';
 import { PetFeedbackSystem } from './petParticles';
 
 export type CatMood = 'relaxed' | 'curious' | 'purring' | 'blissful';
@@ -12,10 +12,11 @@ export interface CatSceneStatus {
   hasInteracted: boolean;
 }
 
-export interface CalicoCatSceneOptions {
+export interface CatSceneOptions {
   container: HTMLElement;
-  palette: CalicoCoatPalette;
+  palette: CatCoatPalette;
   catId?: CatId;
+  coatLabel?: string;
   onStatusChange?: (status: CatSceneStatus) => void;
 }
 
@@ -32,18 +33,18 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 /**
- * Self-contained Three.js scene controller for the interactive /home/ calico cat.
+ * Self-contained Three.js scene controller for interactive /home/ cats.
  * Handles studio lighting, raycast stroke-to-pet interaction, turntable camera orbit,
  * spring-damped feline animation, pooled visual feedback, and clean resource disposal.
  */
-export class CalicoCatScene {
+export class CatScene {
   private readonly container: HTMLElement;
   private readonly onStatusChange?: (status: CatSceneStatus) => void;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly envRenderTarget: THREE.WebGLRenderTarget;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly rig: CalicoCatRig;
+  private readonly rig: CatRig;
   private readonly feedback: PetFeedbackSystem;
   private readonly touchGlowLight: THREE.PointLight;
 
@@ -117,7 +118,7 @@ export class CalicoCatScene {
   };
   private hasInteracted = false;
 
-  constructor(options: CalicoCatSceneOptions) {
+  constructor(options: CatSceneOptions) {
     this.container = options.container;
     this.onStatusChange = options.onStatusChange;
 
@@ -153,7 +154,7 @@ export class CalicoCatScene {
     canvas.style.cursor = 'grab';
     canvas.setAttribute(
       'aria-label',
-      `Interactive 3D ${options.catId === 'gilbert' ? 'bicolor' : 'calico'} cat — stroke to pet or drag outside to rotate`,
+      `Interactive 3D ${(options.coatLabel ?? 'cat').toLowerCase()} cat — stroke to pet or drag outside to rotate`,
     );
     this.container.appendChild(canvas);
 
@@ -218,7 +219,7 @@ export class CalicoCatScene {
     this.scene.add(this.touchGlowLight);
 
     // --- Build Sculpted Cat Rig & Feedback Pool ---
-    this.rig = buildCalicoCat(options.palette, isCompactViewport, options.catId ?? 'candy');
+    this.rig = buildCatRig(options.palette, isCompactViewport, options.catId ?? 'candy');
     this.scene.add(this.rig.root);
 
     this.feedback = new PetFeedbackSystem(24, 4);
@@ -721,7 +722,7 @@ export class CalicoCatScene {
       earTiltZ + this.earRelaxAmount * 0.24 - rightTwitch,
     );
 
-    // 7. Continuous Smooth Procedural Tricolor Calico Tail Wave (phase-integrated & calm)
+    // 7. Continuous Smooth Procedural Tail Wave (phase-integrated & calm)
     this.rig.updateTail(dt, this.purrLevel, this.tailPlayPulse);
 
     // 8. Soft Warm Contact Glow Tracking Hand on Fur

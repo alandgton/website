@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, RotateCcw } from 'lucide-react';
-import { HOME_CAT_CONFIG, type HomeCatConfig } from '../config/home.config';
+import { CANDY_CAT_CONFIG, type HomeCatConfig } from '../config/home.config';
 import type {
-  CalicoCatScene,
   CatMood,
+  CatScene,
   CatSceneStatus,
-} from '../three/CalicoCatScene';
+} from '../three/CatScene';
 
-interface CalicoCatCardProps {
+interface CatCardProps {
   config?: HomeCatConfig;
 }
 
@@ -47,15 +47,16 @@ const INITIAL_STATUS: CatSceneStatus = {
 };
 
 /**
- * Interactive Three.js calico cat card aligned with the /home/ profile column.
- * Shows a clean loading screen while the 3D bundle and procedural textures initialize,
+ * Interactive Three.js 3D cat card aligned with the /home/ profile column.
+ * Shows a clean loading screen while the 3D bundle and procedural textures initialize
+ * (using a double-rAF paint barrier so cached tab switches always paint the loading state),
  * then fades in smoothly with stroke-to-pet, turntable orbit, and keyboard pat support.
  */
-export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
-  config = HOME_CAT_CONFIG,
+export const CatCard: React.FC<CatCardProps> = ({
+  config = CANDY_CAT_CONFIG,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<CalicoCatScene | null>(null);
+  const sceneRef = useRef<CatScene | null>(null);
   const [status, setStatus] = useState<CatSceneStatus>(INITIAL_STATUS);
   const [loadState, setLoadState] = useState<SceneLoadState>('loading');
 
@@ -64,34 +65,40 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
     if (!container) return;
 
     let cancelled = false;
-    let initRafId: number | null = null;
+    let initRaf1: number | null = null;
+    let initRaf2: number | null = null;
     let readyRafId: number | null = null;
-    let instance: CalicoCatScene | null = null;
+    let instance: CatScene | null = null;
 
     setStatus(INITIAL_STATUS);
     setLoadState('loading');
 
-    import('../three/CalicoCatScene')
-      .then(({ CalicoCatScene: SceneController }) => {
+    import('../three/CatScene')
+      .then(({ CatScene: SceneController }) => {
         if (cancelled) return;
-        // Yield one animation frame so mobile browsers paint the loading overlay
-        // before synchronous procedural fur texture baking & WebGL shader compile.
-        initRafId = requestAnimationFrame(() => {
+        // Double-rAF paint barrier: rAF #1 yields to let the browser actually paint
+        // the "Waking up <Name>…" overlay (even when CatScene is already cached);
+        // rAF #2 executes synchronous procedural texture baking & WebGL init after paint.
+        initRaf1 = requestAnimationFrame(() => {
           if (cancelled) return;
-          try {
-            instance = new SceneController({
-              container,
-              palette: config.palette,
-              catId: config.id,
-              onStatusChange: (next) => setStatus(next),
-            });
-            sceneRef.current = instance;
-            readyRafId = requestAnimationFrame(() => {
-              if (!cancelled) setLoadState('ready');
-            });
-          } catch {
-            if (!cancelled) setLoadState('unavailable');
-          }
+          initRaf2 = requestAnimationFrame(() => {
+            if (cancelled) return;
+            try {
+              instance = new SceneController({
+                container,
+                palette: config.palette,
+                catId: config.id,
+                coatLabel: config.coatLabel,
+                onStatusChange: (next) => setStatus(next),
+              });
+              sceneRef.current = instance;
+              readyRafId = requestAnimationFrame(() => {
+                if (!cancelled) setLoadState('ready');
+              });
+            } catch {
+              if (!cancelled) setLoadState('unavailable');
+            }
+          });
         });
       })
       .catch(() => {
@@ -100,12 +107,13 @@ export const CalicoCatCard: React.FC<CalicoCatCardProps> = ({
 
     return () => {
       cancelled = true;
-      if (initRafId !== null) cancelAnimationFrame(initRafId);
+      if (initRaf1 !== null) cancelAnimationFrame(initRaf1);
+      if (initRaf2 !== null) cancelAnimationFrame(initRaf2);
       if (readyRafId !== null) cancelAnimationFrame(readyRafId);
       sceneRef.current = null;
       instance?.dispose();
     };
-  }, [config.id, config.palette]);
+  }, [config.id, config.coatLabel, config.palette]);
 
   const moodMeta = MOOD_META[status.mood];
   const isLoading = loadState === 'loading';

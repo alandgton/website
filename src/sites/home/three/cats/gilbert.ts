@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CalicoCoatPalette } from '../config/home.config';
+import type { CatCoatPalette } from '../../config/home.config';
 import {
   clamp,
   fbm3,
@@ -8,7 +8,8 @@ import {
   type Rgb,
   smoothstep,
   valueNoise3,
-} from './textureUtils';
+} from '../sharedTextures';
+import type { CatBuildProfile, CatDefinition, CatMaterialProfile } from './types';
 
 interface ParsedGilbertPalette {
   white: Rgb;
@@ -18,7 +19,7 @@ interface ParsedGilbertPalette {
   slateFrost: Rgb;
 }
 
-function parseGilbertPalette(palette: CalicoCoatPalette): ParsedGilbertPalette {
+function parseGilbertPalette(palette: CatCoatPalette): ParsedGilbertPalette {
   return {
     white: hexToRgb(palette.cream),
     whiteShadow: hexToRgb(palette.creamShadow),
@@ -105,7 +106,7 @@ function writeBicolorGreyPixel(
  * - Crisp snowy-white patch behind left ear (+X) while keeping center dorsal occiput/nape solid slate-grey
  */
 export function createGilbertHeadTexture(
-  palette: CalicoCoatPalette,
+  palette: CatCoatPalette,
   width = 1024,
   height = 512,
 ): THREE.CanvasTexture {
@@ -271,7 +272,7 @@ export function createGilbertHeadTexture(
  * - Cat's Right Flank (-X): broad snowy-white flank swath enclosing Gilbert's iconic large round isolated dark slate-grey hip spot
  */
 export function createGilbertTorsoTexture(
-  palette: CalicoCoatPalette,
+  palette: CatCoatPalette,
   width = 1024,
   height = 512,
 ): THREE.CanvasTexture {
@@ -374,7 +375,7 @@ export function createGilbertTorsoTexture(
  * Pure snowy-white forelegs for Gilbert (both left and right arms are solid white with subtle hair AO).
  */
 export function createGilbertForelegTexture(
-  palette: CalicoCoatPalette,
+  palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
 ): THREE.CanvasTexture {
@@ -412,7 +413,7 @@ export function createGilbertForelegTexture(
  * feathering softly to dark slate-grey only deep at the inner-rear thigh root tucked inside the dark rump.
  */
 export function createGilbertHindLegTexture(
-  palette: CalicoCoatPalette,
+  palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
 ): THREE.CanvasTexture {
@@ -454,7 +455,7 @@ export function createGilbertHindLegTexture(
  * Generates Gilbert's solid-snowy paws, asymmetric slate-grey/white ears, and soft smoky-grey eyelid fur.
  */
 export function createGilbertSolidFurTexture(
-  palette: CalicoCoatPalette,
+  palette: CatCoatPalette,
   tone: 'cream' | 'leftEar' | 'rightEar' | 'eyelidGrey',
 ): THREE.CanvasTexture {
   const size = 256;
@@ -518,7 +519,7 @@ export function createGilbertSolidFurTexture(
 /**
  * Generates Gilbert's solid dark charcoal-slate grey tail texture (no rings, slightly deeper tip).
  */
-export function createGilbertTailTexture(palette: CalicoCoatPalette): THREE.CanvasTexture {
+export function createGilbertTailTexture(palette: CatCoatPalette): THREE.CanvasTexture {
   const width = 256;
   const height = 512;
   const canvas = document.createElement('canvas');
@@ -552,3 +553,59 @@ export function createGilbertTailTexture(palette: CalicoCoatPalette): THREE.Canv
   ctx.putImageData(img, 0, 0);
   return finalizeTexture(canvas, THREE.SRGBColorSpace);
 }
+
+
+export const GILBERT_BUILD: CatBuildProfile = {
+  torsoBodyScale: 0.79,
+  torsoNeckScale: 0.92,
+  torsoDepthScale: 0.85,
+  headScale: 0.91,
+  headPivotY: 0.932,
+  headPivotZ: 0.118,
+  cheekBoost: 0.095,
+  earHeight: 0.272,
+  earBaseTiltZ: 0.34,
+  forelegRadiusScale: 0.8,
+  forelegCurveZScale: 0.92,
+  forelegX: 0.112,
+  forelegZ: 0.222,
+  frontPawRestY: 0.031,
+  frontPawZ: 0.258,
+  pawScale: 0.84,
+  hindXScale: 0.8,
+  hindZScale: 0.85,
+  hindRadiusScale: 0.8,
+  hindToeX: 0.148,
+  hindToeY: 0.024,
+  hindToeZ: 0.018,
+  tailRadiusScale: 0.82,
+  tailCurveScale: 0.87,
+};
+
+export const GILBERT_MATERIALS: CatMaterialProfile = {
+  sheenTint: '#eef3fa',
+  eyelidUndercoatShade: 0.94,
+  eyelidRimColor: '#25272b',
+  innerEarSheenColor: '#f4dce0',
+  mouthCleftColor: '#6b5458',
+  earHairColor: '#f5f6f7',
+};
+
+export const GILBERT_CAT_DEFINITION: CatDefinition = {
+  id: 'gilbert',
+  build: GILBERT_BUILD,
+  materials: GILBERT_MATERIALS,
+  createCoatTextures: (palette, coatW, coatH) => ({
+    head: createGilbertHeadTexture(palette, coatW, coatH),
+    torso: createGilbertTorsoTexture(palette, coatW, coatH),
+    leftForeleg: createGilbertForelegTexture(palette, 'left', 256),
+    rightForeleg: createGilbertForelegTexture(palette, 'right', 256),
+    leftHindLeg: createGilbertHindLegTexture(palette, 'left', 256),
+    rightHindLeg: createGilbertHindLegTexture(palette, 'right', 256),
+    tail: createGilbertTailTexture(palette),
+    creamFur: createGilbertSolidFurTexture(palette, 'cream'),
+    leftEar: createGilbertSolidFurTexture(palette, 'leftEar'),
+    rightEar: createGilbertSolidFurTexture(palette, 'rightEar'),
+    eyelidFur: createGilbertSolidFurTexture(palette, 'eyelidGrey'),
+  }),
+};

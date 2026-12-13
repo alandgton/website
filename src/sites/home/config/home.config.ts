@@ -6,7 +6,7 @@ export interface HomeProfileConfig {
   photoAlt: string;
 }
 
-export interface CalicoCoatPalette {
+export interface CatCoatPalette {
   cream: string;
   creamShadow: string;
   ginger: string;
@@ -41,7 +41,7 @@ export interface HomeCatConfig {
   /** Interaction hint displayed beneath the 3D viewport on coarse/touch viewports. */
   touchHint: string;
   /** Coat and stage color palette tuned for alanton.at's dark slate/sky aesthetic. */
-  palette: CalicoCoatPalette;
+  palette: CatCoatPalette;
 }
 
 /**
@@ -58,7 +58,7 @@ export const HOME_PROFILE_CONFIG: HomeProfileConfig = {
  * Declarative configuration for Candy (default cat on /home/).
  * Customize the cat's name, hints, or coat palette here without editing 3D scene code.
  */
-export const HOME_CAT_CONFIG: HomeCatConfig = {
+export const CANDY_CAT_CONFIG: HomeCatConfig = {
   id: 'candy',
   name: 'Candy',
   coatLabel: 'Calico',
@@ -83,6 +83,8 @@ export const HOME_CAT_CONFIG: HomeCatConfig = {
     cushionAccent: '#4f535d',
   },
 };
+
+export const HOME_CAT_CONFIG: HomeCatConfig = CANDY_CAT_CONFIG;
 
 /**
  * Declarative configuration for Gilbert (bicolor slate-grey & snowy-white shorthair cat on /home/).
@@ -113,6 +115,6 @@ export const GILBERT_CAT_CONFIG: HomeCatConfig = {
   },
 };
 
-export const HOME_CATS: HomeCatConfig[] = [HOME_CAT_CONFIG, GILBERT_CAT_CONFIG];
+export const HOME_CATS: HomeCatConfig[] = [CANDY_CAT_CONFIG, GILBERT_CAT_CONFIG];
 
 export const DEFAULT_HOME_CAT_ID: CatId = 'candy';

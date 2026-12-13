@@ -253,7 +253,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
       releaseSceneChunk = resolve;
     });
 
-    await page.route(/CalicoCatScene/, async (route) => {
+    await page.route(/CatScene/, async (route) => {
       await sceneChunkGate;
       await route.continue();
     });
@@ -294,6 +294,23 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(candyCard).toHaveAttribute('data-cat-id', 'candy');
     await expect(candyCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
 
+    // Observe that switching to Gilbert paints the "Waking up Gilbert…" loading screen before ready
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__gilbertLoadingSeen = false;
+      const main = document.querySelector('main');
+      if (!main) return;
+      const check = () => {
+        const card = main.querySelector('[data-cat-id="gilbert"][data-cat-state="loading"]');
+        const overlay = card?.querySelector('[data-testid="cat-loading-overlay"]');
+        if (card && overlay?.textContent?.includes('Waking up Gilbert…')) {
+          (window as unknown as Record<string, unknown>).__gilbertLoadingSeen = true;
+        }
+      };
+      const obs = new MutationObserver(check);
+      obs.observe(main, { childList: true, subtree: true, attributes: true });
+      (window as unknown as Record<string, unknown>).__gilbertLoadingObs = obs;
+    });
+
     // Switch to Gilbert tab
     await gilbertTab.click();
     await expect(gilbertTab).toHaveAttribute('aria-selected', 'true');
@@ -305,6 +322,15 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(gilbertCard).toHaveAttribute('data-cat-id', 'gilbert');
     await expect(gilbertCard.getByRole('heading', { name: 'Gilbert' })).toBeVisible();
     await expect(gilbertCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+    const sawGilbertLoading = await page.evaluate(() => {
+      const w = window as unknown as {
+        __gilbertLoadingSeen?: boolean;
+        __gilbertLoadingObs?: MutationObserver;
+      };
+      w.__gilbertLoadingObs?.disconnect();
+      return Boolean(w.__gilbertLoadingSeen);
+    });
+    expect(sawGilbertLoading).toBe(true);
     await expect(gilbertCard).toHaveAttribute('data-cat-mood', 'relaxed');
     await expect(canvas).toBeVisible();
 

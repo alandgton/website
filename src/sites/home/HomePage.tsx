@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Home, User } from 'lucide-react';
 import { CenteredSubsiteHeader } from '../shared/FloatingHeader';
-import { CalicoCatCard } from './components/CalicoCatCard';
+import { CatCard } from './components/CatCard';
 import {
   type CatId,
   DEFAULT_HOME_CAT_ID,
@@ -186,7 +186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           id={`cat-tabpanel-${activeCat.id}`}
           aria-labelledby={catList.length > 1 ? `cat-tab-${activeCat.id}` : undefined}
         >
-          <CalicoCatCard config={activeCat} />
+          <CatCard key={activeCat.id} config={activeCat} />
         </div>
       </main>
     </div>

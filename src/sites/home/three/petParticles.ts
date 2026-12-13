@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHeartParticleTexture, createSparkleParticleTexture } from './calicoTextures';
+import { createHeartParticleTexture, createSparkleParticleTexture } from './sharedTextures';
 
 interface FloatingParticle {
   sprite: THREE.Sprite;

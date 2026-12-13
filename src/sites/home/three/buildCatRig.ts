@@ -1,30 +1,17 @@
 import * as THREE from 'three';
-import type { CalicoCoatPalette, CatId } from '../config/home.config';
+import type { CatCoatPalette, CatId } from '../config/home.config';
+import { type CatBuildProfile, getCatDefinition } from './cats';
 import {
   createCatEyeTexture,
   createContactShadowTexture,
   createCushionFabricTexture,
-  createForelegTexture,
   createFurBumpTexture,
   createFurHeightAlphaTexture,
-  createHeadCalicoTexture,
-  createHindLegTexture,
-  createSolidFurTexture,
-  createTailCalicoTexture,
-  createTorsoCalicoTexture,
-} from './calicoTextures';
-import {
-  createGilbertForelegTexture,
-  createGilbertHeadTexture,
-  createGilbertHindLegTexture,
-  createGilbertSolidFurTexture,
-  createGilbertTailTexture,
-  createGilbertTorsoTexture,
-} from './gilbertTextures';
+} from './sharedTextures';
 
 export type PetZone = 'head' | 'chin' | 'back' | 'tail';
 
-export interface CalicoCatRig {
+export interface CatRig {
   root: THREE.Group;
   catRoot: THREE.Group;
   bodyGroup: THREE.Group;
@@ -46,86 +33,6 @@ export interface CalicoCatRig {
   dispose: () => void;
 }
 
-interface CatBuildProfile {
-  torsoBodyScale: number;
-  torsoNeckScale: number;
-  torsoDepthScale: number;
-  headScale: number;
-  headPivotY: number;
-  headPivotZ: number;
-  cheekBoost: number;
-  earHeight: number;
-  earBaseTiltZ: number;
-  forelegRadiusScale: number;
-  forelegCurveZScale: number;
-  forelegX: number;
-  forelegZ: number;
-  frontPawRestY: number;
-  frontPawZ: number;
-  pawScale: number;
-  hindXScale: number;
-  hindZScale: number;
-  hindRadiusScale: number;
-  hindToeX: number;
-  hindToeY: number;
-  hindToeZ: number;
-  tailRadiusScale: number;
-  tailCurveScale: number;
-}
-
-const CANDY_BUILD: CatBuildProfile = {
-  torsoBodyScale: 1.0,
-  torsoNeckScale: 1.0,
-  torsoDepthScale: 1.0,
-  headScale: 1.0,
-  headPivotY: 0.935,
-  headPivotZ: 0.11,
-  cheekBoost: 0.11,
-  earHeight: 0.255,
-  earBaseTiltZ: 0.42,
-  forelegRadiusScale: 1.0,
-  forelegCurveZScale: 1.0,
-  forelegX: 0.144,
-  forelegZ: 0.28,
-  frontPawRestY: 0.036,
-  frontPawZ: 0.322,
-  pawScale: 1.0,
-  hindXScale: 1.0,
-  hindZScale: 1.0,
-  hindRadiusScale: 1.0,
-  hindToeX: 0.184,
-  hindToeY: 0.028,
-  hindToeZ: 0.012,
-  tailRadiusScale: 1.0,
-  tailCurveScale: 1.0,
-};
-
-const GILBERT_BUILD: CatBuildProfile = {
-  torsoBodyScale: 0.79,
-  torsoNeckScale: 0.92,
-  torsoDepthScale: 0.85,
-  headScale: 0.91,
-  headPivotY: 0.932,
-  headPivotZ: 0.118,
-  cheekBoost: 0.095,
-  earHeight: 0.272,
-  earBaseTiltZ: 0.34,
-  forelegRadiusScale: 0.8,
-  forelegCurveZScale: 0.92,
-  forelegX: 0.112,
-  forelegZ: 0.222,
-  frontPawRestY: 0.031,
-  frontPawZ: 0.258,
-  pawScale: 0.84,
-  hindXScale: 0.8,
-  hindZScale: 0.85,
-  hindRadiusScale: 0.8,
-  hindToeX: 0.148,
-  hindToeY: 0.024,
-  hindToeZ: 0.018,
-  tailRadiusScale: 0.82,
-  tailCurveScale: 0.87,
-};
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -939,13 +846,14 @@ class SmoothAnimatedTail {
  * unified continuous head & pear-body geometry, animated furry eyelids, heather-grey felt perch,
  * and tagged raycast zones.
  */
-export function buildCalicoCat(
-  palette: CalicoCoatPalette,
+export function buildCatRig(
+  palette: CatCoatPalette,
   isCompactViewport = false,
   catId: CatId = 'candy',
-): CalicoCatRig {
-  const isGilbert = catId === 'gilbert';
-  const build = isGilbert ? GILBERT_BUILD : CANDY_BUILD;
+): CatRig {
+  const def = getCatDefinition(catId);
+  const build = def.build;
+  const matProfile = def.materials;
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -978,64 +886,23 @@ export function buildCalicoCat(
 
   const furBump = trackTex(createFurBumpTexture(256));
   const furHeightAlpha = trackTex(createFurHeightAlphaTexture(256));
-  const headTex = trackTex(
-    isGilbert
-      ? createGilbertHeadTexture(palette, coatW, coatH)
-      : createHeadCalicoTexture(palette, coatW, coatH),
-  );
-  const torsoTex = trackTex(
-    isGilbert
-      ? createGilbertTorsoTexture(palette, coatW, coatH)
-      : createTorsoCalicoTexture(palette, coatW, coatH),
-  );
-  const leftLegTex = trackTex(
-    isGilbert
-      ? createGilbertForelegTexture(palette, 'left', 256)
-      : createForelegTexture(palette, 'left', 256),
-  );
-  const rightLegTex = trackTex(
-    isGilbert
-      ? createGilbertForelegTexture(palette, 'right', 256)
-      : createForelegTexture(palette, 'right', 256),
-  );
-  const leftHindLegTex = trackTex(
-    isGilbert
-      ? createGilbertHindLegTexture(palette, 'left', 256)
-      : createHindLegTexture(palette, 'left', 256),
-  );
-  const rightHindLegTex = trackTex(
-    isGilbert
-      ? createGilbertHindLegTexture(palette, 'right', 256)
-      : createHindLegTexture(palette, 'right', 256),
-  );
-  const tailTex = trackTex(
-    isGilbert ? createGilbertTailTexture(palette) : createTailCalicoTexture(palette),
-  );
-  const creamFurTex = trackTex(
-    isGilbert
-      ? createGilbertSolidFurTexture(palette, 'cream')
-      : createSolidFurTexture(palette, 'cream'),
-  );
-  const leftEarTex = trackTex(
-    isGilbert
-      ? createGilbertSolidFurTexture(palette, 'leftEar')
-      : createSolidFurTexture(palette, 'leftEar'),
-  );
-  const rightEarTex = trackTex(
-    isGilbert
-      ? createGilbertSolidFurTexture(palette, 'rightEar')
-      : createSolidFurTexture(palette, 'rightEar'),
-  );
-  const eyelidFurTex = trackTex(
-    isGilbert
-      ? createGilbertSolidFurTexture(palette, 'eyelidGrey')
-      : createSolidFurTexture(palette, 'eyelidTabby'),
-  );
+  const coat = def.createCoatTextures(palette, coatW, coatH);
+  const headTex = trackTex(coat.head);
+  const torsoTex = trackTex(coat.torso);
+  const leftLegTex = trackTex(coat.leftForeleg);
+  const rightLegTex = trackTex(coat.rightForeleg);
+  const leftHindLegTex = trackTex(coat.leftHindLeg);
+  const rightHindLegTex = trackTex(coat.rightHindLeg);
+  const tailTex = trackTex(coat.tail);
+  const creamFurTex = trackTex(coat.creamFur);
+  const leftEarTex = trackTex(coat.leftEar);
+  const rightEarTex = trackTex(coat.rightEar);
+  const eyelidFurTex = trackTex(coat.eyelidFur);
   const eyeTex = trackTex(createCatEyeTexture(palette, eyeW, eyeH));
   const perchTex = trackTex(createCushionFabricTexture(palette));
   const contactShadowTex = trackTex(createContactShadowTexture());
 
-  const sheenTint = new THREE.Color(isGilbert ? '#eef3fa' : '#fff0dc');
+  const sheenTint = new THREE.Color(matProfile.sheenTint);
 
   /** Base undercoat fur material (slightly deepened for authentic fur-root ambient occlusion). */
   const makeBaseFurMat = (
@@ -1115,11 +982,11 @@ export function buildCalicoCat(
   const creamPawMat = makeBaseFurMat(creamFurTex, 0.92, 0.56, 0.014);
   const leftEarMat = makeBaseFurMat(leftEarTex, 0.91, 0.62, 0.014);
   const rightEarMat = makeBaseFurMat(rightEarTex, 0.91, 0.62, 0.014);
-  const eyelidMat = makeBaseFurMat(eyelidFurTex, isGilbert ? 0.94 : 0.95, 0.42, 0.010);
+  const eyelidMat = makeBaseFurMat(eyelidFurTex, matProfile.eyelidUndercoatShade, 0.42, 0.010);
 
   const eyelidRimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isGilbert ? '#25272b' : '#231b18',
+      color: matProfile.eyelidRimColor,
       roughness: 0.56,
       metalness: 0.0,
     }),
@@ -1142,13 +1009,13 @@ export function buildCalicoCat(
       metalness: 0.0,
       sheen: 0.32,
       sheenRoughness: 0.72,
-      sheenColor: new THREE.Color(isGilbert ? '#f4dce0' : '#e6c9c8'),
+      sheenColor: new THREE.Color(matProfile.innerEarSheenColor),
     }),
   );
 
   const featureDarkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isGilbert ? '#6b5458' : '#1b1615',
+      color: matProfile.mouthCleftColor,
       roughness: 0.48,
       metalness: 0.0,
     }),
@@ -1554,7 +1421,7 @@ export function buildCalicoCat(
   const earBaseTiltZ = build.earBaseTiltZ;
   const earHairMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isGilbert ? '#f5f6f7' : '#ede5d6',
+      color: matProfile.earHairColor,
       roughness: 0.76,
       transparent: true,
       opacity: 0.82,
