@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, List, X } from 'lucide-react';
-import { CityConfig, ItineraryLegConfig, LegStatus } from '../config/types';
+import {
+  CityConfig,
+  ItineraryFinaleConfig,
+  ItineraryLegConfig,
+  LegStatus,
+} from '../config/types';
 import {
   findCurrentActiveLeg,
   getLocalTodayIso,
@@ -10,6 +15,7 @@ import {
 
 export interface ItineraryPanelProps {
   itinerary: ItineraryLegConfig[];
+  finale?: ItineraryFinaleConfig;
   cities: Record<string, CityConfig>;
   legStatuses?: Record<number, LegStatus>;
   liveCurrentLegId?: number | null;
@@ -24,6 +30,7 @@ export interface ItineraryPanelProps {
 interface ItineraryModalProps {
   isOpen: boolean;
   itinerary: ItineraryLegConfig[];
+  finale?: ItineraryFinaleConfig;
   cities: Record<string, CityConfig>;
   legStatuses?: Record<number, LegStatus>;
   liveCurrentLegId?: number | null;
@@ -169,6 +176,53 @@ export function formatDateRange(startIso: string, endIso: string): string {
   return `${formatShortDayDate(start)} – ${formatShortDayDate(end)}`;
 }
 
+function buildContinuousMonths(
+  itinerary: ItineraryLegConfig[],
+  finale?: ItineraryFinaleConfig
+): TripMonth[] {
+  let minYm: string | null = null;
+  let maxYm: string | null = null;
+
+  const considerIso = (iso?: string) => {
+    const ym = iso?.trim().slice(0, 7) ?? '';
+    if (!/^\d{4}-\d{2}$/.test(ym)) return;
+    if (minYm === null || ym < minYm) minYm = ym;
+    if (maxYm === null || ym > maxYm) maxYm = ym;
+  };
+
+  for (const leg of itinerary) {
+    considerIso(leg.startDate);
+    considerIso(leg.endDate);
+  }
+  considerIso(finale?.date);
+
+  if (!minYm || !maxYm) return [];
+
+  const startYear = Number((minYm as string).slice(0, 4));
+  const startMonth = Number((minYm as string).slice(5, 7)) - 1;
+  const endYear = Number((maxYm as string).slice(0, 4));
+  const endMonth = Number((maxYm as string).slice(5, 7)) - 1;
+
+  const list: TripMonth[] = [];
+  let curYear = startYear;
+  let curMonth = startMonth;
+  while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
+    const ym = `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
+    list.push({
+      year: curYear,
+      month: curMonth,
+      ym,
+      name: MONTH_NAMES[curMonth] ?? ym,
+    });
+    curMonth += 1;
+    if (curMonth > 11) {
+      curMonth = 0;
+      curYear += 1;
+    }
+  }
+  return list;
+}
+
 function buildContinuousWeeks(months: TripMonth[]): ContinuousWeek[] {
   if (months.length === 0) return [];
   const firstMonth = months[0];
@@ -205,9 +259,12 @@ function buildContinuousWeeks(months: TripMonth[]): ContinuousWeek[] {
       });
     }
 
-    const transitionCol = days.findIndex(
+    const rawTransitionCol = days.findIndex(
       (day, idx) => idx > 0 && day.month !== days[idx - 1].month
     );
+    const isTrailingSpillover =
+      rawTransitionCol > 0 && days[rawTransitionCol].ym > lastMonth.ym;
+    const transitionCol = isTrailingSpillover ? -1 : rawTransitionCol;
     const ownerDay = transitionCol > 0 ? days[transitionCol] : days[0];
 
     weeks.push({
@@ -256,11 +313,23 @@ function centerRowInScrollContainer(
 /**
  * Sticky left gutter bar with a -90° rotated (Read Up) month label shared across Calendar and List views.
  */
-function StickyMonthGutter({ label, zClass }: { label: string; zClass: string }) {
+function StickyMonthGutter({
+  label,
+  zClass,
+  tone = 'sky',
+}: {
+  label: string;
+  zClass: string;
+  tone?: 'sky' | 'amber';
+}) {
+  const accentClasses =
+    tone === 'amber'
+      ? 'border-amber-400/80 text-amber-300'
+      : 'border-sky-400/80 text-sky-300';
   return (
     <div className="w-7 shrink-0 relative flex flex-col items-center py-2 bg-slate-900/55 border-r border-slate-800/90">
       <div
-        className={`sticky top-2 ${zClass} flex items-center justify-center border-l-2 border-sky-400/80 pl-1 pr-0.5 py-2 text-sky-300 font-bold text-xs tracking-wider uppercase`}
+        className={`sticky top-2 ${zClass} flex items-center justify-center border-l-2 ${accentClasses} pl-1 pr-0.5 py-2 font-bold text-xs tracking-wider uppercase`}
       >
         <span
           style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
@@ -388,6 +457,7 @@ function getCalendarBarClasses(status: LegStatus, isIntraday: boolean, idx: numb
 
 export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   itinerary,
+  finale,
   cities,
   legStatuses,
   liveCurrentLegId,
@@ -397,24 +467,17 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   className = 'w-full max-w-xl max-h-[82dvh]',
   onClose,
 }) => {
-  const months = useMemo<TripMonth[]>(() => {
-    const seen = new Set<string>();
-    const list: TripMonth[] = [];
-    for (const leg of itinerary) {
-      const ym = leg.startDate.slice(0, 7);
-      if (!/^\d{4}-\d{2}$/.test(ym) || seen.has(ym)) continue;
-      seen.add(ym);
-      const year = Number(ym.slice(0, 4));
-      const month = Number(ym.slice(5, 7)) - 1;
-      list.push({
-        year,
-        month,
-        ym,
-        name: MONTH_NAMES[month] ?? ym,
-      });
-    }
-    return list;
-  }, [itinerary]);
+  const normalizedFinale = useMemo<ItineraryFinaleConfig | undefined>(() => {
+    const date = finale?.date.trim() ?? '';
+    const label = finale?.label.trim() ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !label) return undefined;
+    return { date, label };
+  }, [finale]);
+
+  const months = useMemo<TripMonth[]>(
+    () => buildContinuousMonths(itinerary, normalizedFinale),
+    [itinerary, normalizedFinale]
+  );
 
   const [activeMode, setActiveMode] = useState<'calendar' | 'list'>(initialMode);
 
@@ -470,29 +533,52 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   );
 
   const groupedByMonth = useMemo(() => {
-    const groups = new Map<string, ItineraryLegConfig[]>();
+    const groups = new Map<string, { legs: ItineraryLegConfig[]; hasFinale: boolean }>();
     for (const leg of itinerary) {
       const ym = leg.startDate.slice(0, 7);
-      const list = groups.get(ym);
-      if (list) {
-        list.push(leg);
+      const existing = groups.get(ym);
+      if (existing) {
+        existing.legs.push(leg);
       } else {
-        groups.set(ym, [leg]);
+        groups.set(ym, { legs: [leg], hasFinale: false });
       }
     }
-    return Array.from(groups.entries()).map(([ym, legs]) => {
-      const monthNum = Number(ym.slice(5, 7)) - 1;
-      return {
-        ym,
-        monthName: MONTH_NAMES[monthNum] ?? ym,
-        legs,
-      };
-    });
-  }, [itinerary]);
+    if (normalizedFinale) {
+      const finaleYm = normalizedFinale.date.slice(0, 7);
+      const existing = groups.get(finaleYm);
+      if (existing) {
+        existing.hasFinale = true;
+      } else {
+        groups.set(finaleYm, { legs: [], hasFinale: true });
+      }
+    }
+    return Array.from(groups.entries())
+      .sort(([ymA], [ymB]) => ymA.localeCompare(ymB))
+      .map(([ym, { legs, hasFinale }]) => {
+        const monthNum = Number(ym.slice(5, 7)) - 1;
+        return {
+          ym,
+          monthName: MONTH_NAMES[monthNum] ?? ym,
+          legs,
+          hasFinale,
+        };
+      });
+  }, [itinerary, normalizedFinale]);
 
   const initialMonthIndex = useMemo(() => getInitialMonthIndex(months), [months]);
 
+  const hasActiveOrUpcomingLeg = useMemo(
+    () => itinerary.some((leg) => leg.endDate >= todayIso),
+    [itinerary, todayIso]
+  );
+
+  const isFinaleCurrent = Boolean(
+    normalizedFinale && !hasActiveOrUpcomingLeg && todayIso >= normalizedFinale.date
+  );
+
   const currentLegId = useMemo<number | null>(() => {
+    if (isFinaleCurrent) return null;
+
     const activeMatch = legsWithSpan.find(
       (item) => todayIso >= item.barStart && todayIso <= item.barEnd
     );
@@ -509,8 +595,11 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
       if (monthLeg) return monthLeg.id;
     }
 
-    return itinerary[0]?.id ?? null;
-  }, [initialMonthIndex, itinerary, legsWithSpan, months, todayIso]);
+    const nextUpcomingLeg = itinerary.find((leg) => leg.startDate >= todayIso);
+    if (nextUpcomingLeg) return nextUpcomingLeg.id;
+
+    return itinerary[itinerary.length - 1]?.id ?? itinerary[0]?.id ?? null;
+  }, [initialMonthIndex, isFinaleCurrent, itinerary, legsWithSpan, months, todayIso]);
 
   const continuousWeeks = useMemo(() => buildContinuousWeeks(months), [months]);
 
@@ -600,7 +689,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   useLayoutEffect(() => {
     if (!isActive || activeMode !== 'list') return;
     centerRowInScrollContainer(listContainerRef.current, currentLegRowRef.current);
-  }, [isActive, activeMode, currentLegId]);
+  }, [isActive, activeMode, currentLegId, isFinaleCurrent]);
 
   if (!isActive) return null;
 
@@ -724,13 +813,28 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                       : week.wStart === fallbackTargetWeekStart;
                     const weekBars = barsByWeekStart.get(week.wStart) ?? [];
                     const hasSplit = week.transitionCol > 0;
+                    const finaleExactCol = normalizedFinale
+                      ? week.days.findIndex((day) => day.iso === normalizedFinale.date)
+                      : -1;
+                    const isFinaleWeek = finaleExactCol >= 0;
+                    const postLeaveStartCol = !normalizedFinale || week.wEnd < normalizedFinale.date
+                      ? -1
+                      : week.wStart >= normalizedFinale.date
+                        ? 0
+                        : finaleExactCol;
 
                     return (
                       <div
                         key={week.wStart}
                         data-week-month={week.ownerMonthName}
                         ref={isTargetWeek ? currentCalendarRowRef : undefined}
-                        className="relative min-h-[56px] rounded-lg border border-slate-800/80 bg-slate-950/55 pb-1 flex flex-col justify-between"
+                        className={`relative min-h-[56px] rounded-lg border pb-1 flex flex-col justify-between overflow-hidden ${
+                          isFinaleWeek
+                            ? 'border-amber-500/40 bg-slate-950/65'
+                            : postLeaveStartCol === 0
+                              ? 'border-slate-800/60 bg-slate-950/40'
+                              : 'border-slate-800/80 bg-slate-950/55'
+                        }`}
                       >
                         {hasSplit && (
                           <div
@@ -750,6 +854,25 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                           </div>
                         )}
 
+                        {postLeaveStartCol >= 0 && (
+                          <div
+                            aria-hidden="true"
+                            data-testid={isFinaleWeek ? 'itinerary-post-leave-boundary' : undefined}
+                            className="pointer-events-none absolute inset-0 grid grid-cols-7"
+                          >
+                            <div
+                              style={{
+                                gridColumn: `${postLeaveStartCol + 1} / span ${7 - postLeaveStartCol}`,
+                              }}
+                              className={`post-leave-hatch ${
+                                postLeaveStartCol > 0
+                                  ? 'border-l-2 border-amber-400/70 bg-amber-500/[0.045]'
+                                  : 'bg-slate-950/45'
+                              }`}
+                            />
+                          </div>
+                        )}
+
                         {todayCol >= 0 && (
                           <div
                             aria-hidden="true"
@@ -765,8 +888,13 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         <div className="relative z-10 grid grid-cols-7">
                           {week.days.map((day, colIdx) => {
                             const isToday = day.iso === todayIso;
+                            const isFinaleDay = normalizedFinale?.date === day.iso;
+                            const isAfterFinale = Boolean(
+                              normalizedFinale && day.iso > normalizedFinale.date
+                            );
                             const isFirstOfMonth = day.dayNum === 1;
                             const isSplitBoundary = hasSplit && colIdx === week.transitionCol;
+                            const isFinaleBoundary = isFinaleWeek && colIdx === finaleExactCol && colIdx > 0;
                             const isOutgoingMuted = hasSplit && colIdx < week.transitionCol;
 
                             return (
@@ -774,21 +902,36 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                                 key={day.iso}
                                 aria-current={isToday ? 'date' : undefined}
                                 className={`px-1 sm:px-1.5 pt-1 text-[11px] sm:text-xs flex items-center justify-between ${
-                                  isSplitBoundary ? 'border-l-2 border-sky-400/70' : ''
+                                  isFinaleBoundary
+                                    ? 'border-l-2 border-amber-400/70'
+                                    : isSplitBoundary
+                                      ? 'border-l-2 border-sky-400/70'
+                                      : ''
                                 } ${
                                   isToday
                                     ? 'font-bold text-sky-300'
-                                    : isFirstOfMonth
-                                      ? 'font-bold text-sky-300'
-                                      : isOutgoingMuted
+                                    : isFinaleDay
+                                      ? 'font-bold text-amber-300'
+                                      : isAfterFinale
                                         ? 'text-slate-500'
-                                        : 'text-slate-300'
+                                        : isFirstOfMonth
+                                          ? 'font-bold text-sky-300'
+                                          : isOutgoingMuted
+                                            ? 'text-slate-500'
+                                            : 'text-slate-300'
                                 }`}
                               >
                                 <span className="truncate">
                                   {isFirstOfMonth ? (
                                     <>
-                                      <span className="text-sky-400 mr-0.5">{day.monthShort}</span>1
+                                      <span
+                                        className={`${
+                                          isAfterFinale && !isToday ? 'text-slate-500' : 'text-sky-400'
+                                        } mr-0.5`}
+                                      >
+                                        {day.monthShort}
+                                      </span>
+                                      1
                                     </>
                                   ) : (
                                     day.dayNum
@@ -837,6 +980,23 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                               </div>
                             );
                           })}
+
+                          {isFinaleWeek && normalizedFinale && (
+                            <div
+                              data-testid="itinerary-finale-calendar"
+                              style={{
+                                gridColumn: `${finaleExactCol + 1} / span ${7 - finaleExactCol}`,
+                              }}
+                              title={`${normalizedFinale.label}: ${formatShortDayDate(normalizedFinale.date)}`}
+                              className="truncate rounded border border-amber-400/65 bg-amber-500/15 px-1.5 py-0.5 text-left text-[11px] sm:text-xs font-semibold text-amber-200 select-text flex items-center gap-1.5"
+                            >
+                              <span
+                                className="inline-block h-2 w-2 rotate-45 rounded-[1px] bg-amber-400 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{normalizedFinale.label}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -847,66 +1007,112 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
           </>
         ) : (
           /* List View (Monthly Agenda Timeline with Weekday M/D Dates) */
-          <div ref={listContainerRef} className="overflow-y-auto flex-1">
-            {groupedByMonth.map(({ ym, monthName, legs }, mIdx) => (
-              <section
-                key={ym}
-                className={`flex min-h-[88px] ${mIdx > 0 ? 'border-t border-slate-800/80' : ''}`}
-              >
-                <StickyMonthGutter label={monthName} zClass="z-10" />
-                <div className="flex-1 min-w-0 divide-y divide-slate-800/50">
-                  {legs.map((leg) => {
-                    const city = cities[leg.dest];
-                    const cityName = city?.name ?? leg.dest;
-                    const flag = getCountryFlag(city?.country, leg.dest);
-                    const isCurrentLeg = leg.id === currentLegId;
-                    const isLiveNow = leg.id === resolvedLiveCurrentLegId;
-                    const status = getStatusForLeg(leg);
-                    const isTbd = status === 'tbd';
+          <div
+            ref={listContainerRef}
+            data-testid="itinerary-list-scroll"
+            className="overflow-y-auto flex-1"
+          >
+            {groupedByMonth.map(({ ym, monthName, legs, hasFinale }, mIdx) => {
+              const isFinaleOnlySection = hasFinale && legs.length === 0;
+              return (
+                <section
+                  key={ym}
+                  className={`flex ${isFinaleOnlySection ? 'min-h-[72px]' : 'min-h-[88px]'} ${
+                    mIdx > 0 ? 'border-t border-slate-800/80' : ''
+                  }`}
+                >
+                  <StickyMonthGutter
+                    label={monthName}
+                    zClass="z-10"
+                    tone={isFinaleOnlySection ? 'amber' : 'sky'}
+                  />
+                  <div
+                    className={`flex-1 min-w-0 divide-y divide-slate-800/50 ${
+                      isFinaleOnlySection ? 'flex flex-col' : ''
+                    }`}
+                  >
+                    {legs.map((leg) => {
+                      const city = cities[leg.dest];
+                      const cityName = city?.name ?? leg.dest;
+                      const flag = getCountryFlag(city?.country, leg.dest);
+                      const isCurrentLeg = leg.id === currentLegId;
+                      const isLiveNow = leg.id === resolvedLiveCurrentLegId;
+                      const status = getStatusForLeg(leg);
+                      const isTbd = status === 'tbd';
 
-                    return (
+                      return (
+                        <div
+                          key={leg.id}
+                          data-status={status}
+                          ref={isCurrentLeg ? currentLegRowRef : undefined}
+                          aria-current={isCurrentLeg ? 'date' : undefined}
+                          className={`flex items-center justify-between gap-3 px-3.5 py-2 text-xs ${
+                            isCurrentLeg
+                              ? 'bg-sky-500/10 ring-2 ring-inset ring-sky-400/90'
+                              : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <StatusPinGlyph status={status} isLiveNow={isLiveNow} />
+                            <span className="text-sm leading-none shrink-0" aria-hidden="true">
+                              {flag}
+                            </span>
+                            <span
+                              className={`font-semibold truncate ${
+                                isCurrentLeg
+                                  ? 'text-sky-300'
+                                  : isTbd
+                                    ? 'text-slate-400'
+                                    : 'text-white'
+                              }`}
+                            >
+                              {cityName}
+                            </span>
+                          </div>
+
+                          <span
+                            className={`font-mono text-[11px] sm:text-xs tabular-nums shrink-0 ${
+                              isTbd ? 'text-slate-500' : 'text-slate-300'
+                            }`}
+                          >
+                            {formatDateRange(leg.startDate, leg.endDate)}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {hasFinale && normalizedFinale && (
                       <div
-                        key={leg.id}
-                        data-status={status}
-                        ref={isCurrentLeg ? currentLegRowRef : undefined}
-                        aria-current={isCurrentLeg ? 'date' : undefined}
-                        className={`flex items-center justify-between gap-3 px-3.5 py-2 text-xs ${
-                          isCurrentLeg
-                            ? 'bg-sky-500/10 ring-2 ring-inset ring-sky-400/90'
+                        data-testid="itinerary-finale-list"
+                        ref={isFinaleCurrent ? currentLegRowRef : undefined}
+                        aria-current={isFinaleCurrent ? 'date' : undefined}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-amber-500/[0.08] ${
+                          isFinaleOnlySection ? 'flex-1' : ''
+                        } ${
+                          isFinaleCurrent
+                            ? 'ring-2 ring-inset ring-amber-400/90'
                             : ''
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <StatusPinGlyph status={status} isLiveNow={isLiveNow} />
-                          <span className="text-sm leading-none shrink-0" aria-hidden="true">
-                            {flag}
-                          </span>
                           <span
-                            className={`font-semibold truncate ${
-                              isCurrentLeg
-                                ? 'text-sky-300'
-                                : isTbd
-                                  ? 'text-slate-400'
-                                  : 'text-white'
-                            }`}
-                          >
-                            {cityName}
+                            className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-amber-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="font-semibold text-amber-200 truncate">
+                            {normalizedFinale.label}
                           </span>
                         </div>
 
-                        <span
-                          className={`font-mono text-[11px] sm:text-xs tabular-nums shrink-0 ${
-                            isTbd ? 'text-slate-500' : 'text-slate-300'
-                          }`}
-                        >
-                          {formatDateRange(leg.startDate, leg.endDate)}
+                        <span className="font-mono text-[11px] sm:text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                          {formatShortDayDate(normalizedFinale.date)}
                         </span>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
     </div>
@@ -916,6 +1122,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   isOpen,
   itinerary,
+  finale,
   cities,
   legStatuses,
   liveCurrentLegId,
@@ -935,6 +1142,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
       <ItineraryPanel
         isActive={isOpen}
         itinerary={itinerary}
+        finale={finale}
         cities={cities}
         legStatuses={legStatuses}
         liveCurrentLegId={liveCurrentLegId}

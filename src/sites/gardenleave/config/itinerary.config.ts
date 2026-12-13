@@ -1,4 +1,9 @@
-import { ItineraryLegConfig, ItineraryStopInput, TransitMode } from './types';
+import {
+  ItineraryFinaleConfig,
+  ItineraryLegConfig,
+  ItineraryStopInput,
+  TransitMode,
+} from './types';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -104,3 +109,8 @@ export const ITINERARY_STOPS: ItineraryStopInput[] = [
 ];
 
 export const ITINERARY: ItineraryLegConfig[] = resolveItineraryStops(ITINERARY_STOPS);
+
+export const GARDEN_LEAVE_FINALE: ItineraryFinaleConfig = {
+  date: '2027-04-19',
+  label: 'Funemployment free trial expires',
+};

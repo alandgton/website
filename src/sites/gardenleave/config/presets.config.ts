@@ -1,4 +1,4 @@
-import { ITINERARY } from './itinerary.config';
+import { GARDEN_LEAVE_FINALE, ITINERARY } from './itinerary.config';
 import { MAP_CONFIG } from './map.config';
 import { CITY_PHOTOS_CONFIG } from './photos.config';
 import { REGIONS_CONFIG } from './regions.config';
@@ -10,6 +10,7 @@ export const DEFAULT_TRAVEL_MAP_CONFIG: TravelMapConfig = {
   subtitle: 'August 2026 – April 2027',
   regions: REGIONS_CONFIG,
   itinerary: ITINERARY,
+  finale: GARDEN_LEAVE_FINALE,
   transitModes: TRANSIT_MODES_CONFIG,
   mapConfig: MAP_CONFIG,
   cityPhotos: CITY_PHOTOS_CONFIG,

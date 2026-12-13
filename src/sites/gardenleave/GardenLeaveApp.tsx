@@ -117,6 +117,7 @@ const {
   subtitle: MAP_SUBTITLE,
   regions: BASE_REGIONS,
   itinerary: ITINERARY_LEGS,
+  finale: ITINERARY_FINALE,
   transitModes: TRANSIT_MODES,
   mapConfig: MAP_RENDER_CONFIG,
   cityPhotos: CITY_PHOTOS,
@@ -601,6 +602,7 @@ export const App: React.FC = () => {
         <ItineraryModal
           isOpen={isItineraryModalOpen}
           itinerary={ITINERARY_LEGS}
+          finale={ITINERARY_FINALE}
           cities={resolvedCities}
           legStatuses={journeyStatuses.legStatuses}
           liveCurrentLegId={journeyStatuses.currentLegId}

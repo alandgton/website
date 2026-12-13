@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { ITINERARY } from '../src/sites/gardenleave/config/itinerary.config';
+import {
+  GARDEN_LEAVE_FINALE,
+  ITINERARY,
+} from '../src/sites/gardenleave/config/itinerary.config';
 import { computeJourneyStatuses } from '../src/sites/gardenleave/utils/legStatus';
 import { trackRuntimeErrors } from './helpers';
 
@@ -19,14 +22,29 @@ const MONTH_NAMES = [
 ] as const;
 
 function deriveTripMonths() {
-  const seen = new Set<string>();
-  const months: Array<{ ym: string; month: number; name: string }> = [];
+  let minYm = ITINERARY[0].startDate.slice(0, 7);
+  let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
   for (const leg of ITINERARY) {
-    const ym = leg.startDate.slice(0, 7);
-    if (seen.has(ym)) continue;
-    seen.add(ym);
-    const month = Number(ym.slice(5, 7)) - 1;
-    months.push({ ym, month, name: MONTH_NAMES[month] });
+    const sYm = leg.startDate.slice(0, 7);
+    const eYm = leg.endDate.slice(0, 7);
+    if (sYm < minYm) minYm = sYm;
+    if (eYm > maxYm) maxYm = eYm;
+  }
+
+  const months: Array<{ ym: string; month: number; name: string }> = [];
+  let curYear = Number(minYm.slice(0, 4));
+  let curMonth = Number(minYm.slice(5, 7)) - 1;
+  const endYear = Number(maxYm.slice(0, 4));
+  const endMonth = Number(maxYm.slice(5, 7)) - 1;
+
+  while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
+    const ym = `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
+    months.push({ ym, month: curMonth, name: MONTH_NAMES[curMonth] });
+    curMonth += 1;
+    if (curMonth > 11) {
+      curMonth = 0;
+      curYear += 1;
+    }
   }
   return months;
 }
@@ -268,12 +286,20 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     });
     await expect(dialog.getByText('August', { exact: true })).toBeVisible();
 
-    // Switch to List view (Monthly Agenda Timeline) and verify it centers on the current city row
+    // Scroll vertically to the bottom of the Calendar view to reveal the April 2027 finale milestone
+    await calScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(dialog.getByText('April', { exact: true })).toBeVisible();
+    await expect(dialog.getByTestId('itinerary-finale-calendar')).toHaveText(
+      GARDEN_LEAVE_FINALE.label
+    );
+
+    // Switch to List view (Monthly Agenda Timeline) and verify it centers on the current row
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     const currentRow = dialog.locator('[aria-current="date"]');
     await expect(currentRow).toBeVisible();
-    await expect(dialog.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
     // Clicking the centered current row keeps the modal open (read-only)
     await currentRow.click();

@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { ITINERARY } from '../src/sites/gardenleave/config/itinerary.config';
+import {
+  GARDEN_LEAVE_FINALE,
+  ITINERARY,
+} from '../src/sites/gardenleave/config/itinerary.config';
 import { trackRuntimeErrors } from './helpers';
 
 const MONTH_NAMES = [
@@ -17,16 +20,32 @@ const MONTH_NAMES = [
   'December',
 ] as const;
 
-function deriveExpectedCurrentMonth() {
-  const seen = new Set<string>();
-  const months: Array<{ ym: string; month: number; name: string }> = [];
+function deriveContinuousCalendarMonth() {
+  let minYm = ITINERARY[0].startDate.slice(0, 7);
+  let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
   for (const leg of ITINERARY) {
-    const ym = leg.startDate.slice(0, 7);
-    if (seen.has(ym)) continue;
-    seen.add(ym);
-    const month = Number(ym.slice(5, 7)) - 1;
-    months.push({ ym, month, name: MONTH_NAMES[month] });
+    const sYm = leg.startDate.slice(0, 7);
+    const eYm = leg.endDate.slice(0, 7);
+    if (sYm < minYm) minYm = sYm;
+    if (eYm > maxYm) maxYm = eYm;
   }
+
+  const months: Array<{ ym: string; month: number; name: string }> = [];
+  let curYear = Number(minYm.slice(0, 4));
+  let curMonth = Number(minYm.slice(5, 7)) - 1;
+  const endYear = Number(maxYm.slice(0, 4));
+  const endMonth = Number(maxYm.slice(5, 7)) - 1;
+
+  while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
+    const ym = `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
+    months.push({ ym, month: curMonth, name: MONTH_NAMES[curMonth] });
+    curMonth += 1;
+    if (curMonth > 11) {
+      curMonth = 0;
+      curYear += 1;
+    }
+  }
+
   const now = new Date();
   const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   return (
@@ -90,7 +109,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(desktopKey.getByText('Booked', { exact: true })).toBeVisible();
     await expect(desktopKey.getByText('TBD', { exact: true })).toBeVisible();
 
-    const expectedMonth = deriveExpectedCurrentMonth();
+    const expectedMonth = deriveContinuousCalendarMonth();
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
     // Scroll Calendar view to top to reveal August
@@ -100,14 +119,32 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     });
     await expect(panel.getByText('August', { exact: true })).toBeVisible();
 
-    // Switch to List view and verify centered current stop row + status glyphs
+    // Scroll Calendar view to bottom to reveal full-horizon April 2027 finale & hatched boundary
+    await calScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(panel.getByText('April', { exact: true })).toBeVisible();
+    await expect(panel.getByTestId('itinerary-post-leave-boundary')).toBeVisible();
+    const calFinale = panel.getByTestId('itinerary-finale-calendar');
+    await expect(calFinale).toBeVisible();
+    await expect(calFinale).toHaveText(GARDEN_LEAVE_FINALE.label);
+
+    // Switch to List view and verify centered current stop row, status glyphs, and April finale row
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     await expect(panel.locator('[aria-current="date"]')).toBeVisible();
-    await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
     await expect(panel.locator('[data-status="done"]').first()).toBeVisible();
     await expect(panel.locator('[data-status="booked"]').first()).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
+
+    const listScroll = panel.getByTestId('itinerary-list-scroll');
+    await listScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const listFinale = panel.getByTestId('itinerary-finale-list');
+    await expect(listFinale).toBeVisible();
+    await expect(listFinale).toContainText(GARDEN_LEAVE_FINALE.label);
+    await expect(listFinale).toContainText('Mon 4/19');
 
     // Trailing slash URL and ?view=list query parameter also resolve cleanly
     await page.goto('/gardenleave/schedule/?view=list');
@@ -160,9 +197,32 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await expect(mobileKey).toBeVisible();
     await expect(panel.getByTestId('itinerary-stops-count')).toBeVisible();
 
+    // Scroll Calendar to bottom on 360px mobile and verify finale pill fits without truncation
+    const calScroll = panel.getByTestId('itinerary-calendar-scroll');
+    await calScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const calFinaleText = panel.getByTestId('itinerary-finale-calendar').locator('span').last();
+    await expect(calFinaleText).toBeVisible();
+    const calFinaleTruncated = await calFinaleText.evaluate(
+      (el) => el.scrollWidth > el.clientWidth + 1
+    );
+    expect(calFinaleTruncated).toBe(false);
+
     await panel.getByRole('tab', { name: 'List' }).tap();
     await expect(panel.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
     await expect(mobileKey).toBeVisible();
+
+    const listScroll = panel.getByTestId('itinerary-list-scroll');
+    await listScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const listFinale = panel.getByTestId('itinerary-finale-list');
+    await expect(listFinale).toBeVisible();
+    const listFinaleTruncated = await listFinale
+      .locator('span.truncate')
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(listFinaleTruncated).toBe(false);
 
     const hasOverflow360 = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
