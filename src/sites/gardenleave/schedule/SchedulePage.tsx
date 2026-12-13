@@ -57,7 +57,7 @@ export const SchedulePage: React.FC = () => {
 
           <h1
             className="flex min-w-0 items-center gap-1.5 font-bold tracking-tight text-white whitespace-nowrap"
-            title="Alan Ton @ Garden Leave — Schedule"
+            title="Alan Ton @ Garden Leave"
           >
             <Palmtree className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
             <span className="truncate">Alan Ton @ Garden Leave</span>

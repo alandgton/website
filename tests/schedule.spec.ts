@@ -74,7 +74,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     // Exact shareable URL without trailing slash
     await page.goto('/gardenleave/schedule');
 
-    await expect(page).toHaveTitle('Alan Ton @ Garden Leave — Schedule');
+    await expect(page).toHaveTitle('Alan Ton @ Garden Leave');
 
     const header = page.locator('header');
     await expect(header.getByRole('link', { name: 'Main' })).toHaveAttribute('href', '/');
