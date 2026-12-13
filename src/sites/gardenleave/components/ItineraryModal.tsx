@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Calendar, List, X } from 'lucide-react';
 import {
   CityConfig,
-  ItineraryFinaleConfig,
   ItineraryLegConfig,
+  ItineraryMilestoneConfig,
   LegStatus,
 } from '../config/types';
 import {
@@ -15,7 +15,8 @@ import {
 
 export interface ItineraryPanelProps {
   itinerary: ItineraryLegConfig[];
-  finale?: ItineraryFinaleConfig;
+  kickoff?: ItineraryMilestoneConfig;
+  finale?: ItineraryMilestoneConfig;
   cities: Record<string, CityConfig>;
   legStatuses?: Record<number, LegStatus>;
   liveCurrentLegId?: number | null;
@@ -30,7 +31,8 @@ export interface ItineraryPanelProps {
 interface ItineraryModalProps {
   isOpen: boolean;
   itinerary: ItineraryLegConfig[];
-  finale?: ItineraryFinaleConfig;
+  kickoff?: ItineraryMilestoneConfig;
+  finale?: ItineraryMilestoneConfig;
   cities: Record<string, CityConfig>;
   legStatuses?: Record<number, LegStatus>;
   liveCurrentLegId?: number | null;
@@ -178,7 +180,8 @@ export function formatDateRange(startIso: string, endIso: string): string {
 
 function buildContinuousMonths(
   itinerary: ItineraryLegConfig[],
-  finale?: ItineraryFinaleConfig
+  kickoff?: ItineraryMilestoneConfig,
+  finale?: ItineraryMilestoneConfig
 ): TripMonth[] {
   let minYm: string | null = null;
   let maxYm: string | null = null;
@@ -194,6 +197,7 @@ function buildContinuousMonths(
     considerIso(leg.startDate);
     considerIso(leg.endDate);
   }
+  considerIso(kickoff?.date);
   considerIso(finale?.date);
 
   if (!minYm || !maxYm) return [];
@@ -457,6 +461,7 @@ function getCalendarBarClasses(status: LegStatus, isIntraday: boolean, idx: numb
 
 export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   itinerary,
+  kickoff,
   finale,
   cities,
   legStatuses,
@@ -467,7 +472,14 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   className = 'w-full max-w-xl max-h-[82dvh]',
   onClose,
 }) => {
-  const normalizedFinale = useMemo<ItineraryFinaleConfig | undefined>(() => {
+  const normalizedKickoff = useMemo<ItineraryMilestoneConfig | undefined>(() => {
+    const date = kickoff?.date.trim() ?? '';
+    const label = kickoff?.label.trim() ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !label) return undefined;
+    return { date, label };
+  }, [kickoff]);
+
+  const normalizedFinale = useMemo<ItineraryMilestoneConfig | undefined>(() => {
     const date = finale?.date.trim() ?? '';
     const label = finale?.label.trim() ?? '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !label) return undefined;
@@ -475,8 +487,8 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   }, [finale]);
 
   const months = useMemo<TripMonth[]>(
-    () => buildContinuousMonths(itinerary, normalizedFinale),
-    [itinerary, normalizedFinale]
+    () => buildContinuousMonths(itinerary, normalizedKickoff, normalizedFinale),
+    [itinerary, normalizedKickoff, normalizedFinale]
   );
 
   const [activeMode, setActiveMode] = useState<'calendar' | 'list'>(initialMode);
@@ -533,14 +545,26 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   );
 
   const groupedByMonth = useMemo(() => {
-    const groups = new Map<string, { legs: ItineraryLegConfig[]; hasFinale: boolean }>();
+    const groups = new Map<
+      string,
+      { legs: ItineraryLegConfig[]; hasKickoff: boolean; hasFinale: boolean }
+    >();
     for (const leg of itinerary) {
       const ym = leg.startDate.slice(0, 7);
       const existing = groups.get(ym);
       if (existing) {
         existing.legs.push(leg);
       } else {
-        groups.set(ym, { legs: [leg], hasFinale: false });
+        groups.set(ym, { legs: [leg], hasKickoff: false, hasFinale: false });
+      }
+    }
+    if (normalizedKickoff) {
+      const kickoffYm = normalizedKickoff.date.slice(0, 7);
+      const existing = groups.get(kickoffYm);
+      if (existing) {
+        existing.hasKickoff = true;
+      } else {
+        groups.set(kickoffYm, { legs: [], hasKickoff: true, hasFinale: false });
       }
     }
     if (normalizedFinale) {
@@ -549,23 +573,33 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
       if (existing) {
         existing.hasFinale = true;
       } else {
-        groups.set(finaleYm, { legs: [], hasFinale: true });
+        groups.set(finaleYm, { legs: [], hasKickoff: false, hasFinale: true });
       }
     }
     return Array.from(groups.entries())
       .sort(([ymA], [ymB]) => ymA.localeCompare(ymB))
-      .map(([ym, { legs, hasFinale }]) => {
+      .map(([ym, { legs, hasKickoff, hasFinale }]) => {
         const monthNum = Number(ym.slice(5, 7)) - 1;
         return {
           ym,
           monthName: MONTH_NAMES[monthNum] ?? ym,
           legs,
+          hasKickoff,
           hasFinale,
         };
       });
-  }, [itinerary, normalizedFinale]);
+  }, [itinerary, normalizedFinale, normalizedKickoff]);
 
   const initialMonthIndex = useMemo(() => getInitialMonthIndex(months), [months]);
+
+  const hasStartedAnyLeg = useMemo(
+    () => itinerary.some((leg) => leg.startDate <= todayIso),
+    [itinerary, todayIso]
+  );
+
+  const isKickoffCurrent = Boolean(
+    normalizedKickoff && !hasStartedAnyLeg && todayIso <= normalizedKickoff.date
+  );
 
   const hasActiveOrUpcomingLeg = useMemo(
     () => itinerary.some((leg) => leg.endDate >= todayIso),
@@ -577,7 +611,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   );
 
   const currentLegId = useMemo<number | null>(() => {
-    if (isFinaleCurrent) return null;
+    if (isKickoffCurrent || isFinaleCurrent) return null;
 
     const activeMatch = legsWithSpan.find(
       (item) => todayIso >= item.barStart && todayIso <= item.barEnd
@@ -599,7 +633,15 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
     if (nextUpcomingLeg) return nextUpcomingLeg.id;
 
     return itinerary[itinerary.length - 1]?.id ?? itinerary[0]?.id ?? null;
-  }, [initialMonthIndex, isFinaleCurrent, itinerary, legsWithSpan, months, todayIso]);
+  }, [
+    initialMonthIndex,
+    isFinaleCurrent,
+    isKickoffCurrent,
+    itinerary,
+    legsWithSpan,
+    months,
+    todayIso,
+  ]);
 
   const continuousWeeks = useMemo(() => buildContinuousWeeks(months), [months]);
 
@@ -689,7 +731,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
   useLayoutEffect(() => {
     if (!isActive || activeMode !== 'list') return;
     centerRowInScrollContainer(listContainerRef.current, currentLegRowRef.current);
-  }, [isActive, activeMode, currentLegId, isFinaleCurrent]);
+  }, [isActive, activeMode, currentLegId, isFinaleCurrent, isKickoffCurrent]);
 
   if (!isActive) return null;
 
@@ -813,6 +855,15 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                       : week.wStart === fallbackTargetWeekStart;
                     const weekBars = barsByWeekStart.get(week.wStart) ?? [];
                     const hasSplit = week.transitionCol > 0;
+                    const kickoffExactCol = normalizedKickoff
+                      ? week.days.findIndex((day) => day.iso === normalizedKickoff.date)
+                      : -1;
+                    const isKickoffWeek = kickoffExactCol >= 0;
+                    const preLeaveEndCol = !normalizedKickoff || week.wStart > normalizedKickoff.date
+                      ? -1
+                      : week.wEnd <= normalizedKickoff.date
+                        ? 6
+                        : kickoffExactCol;
                     const finaleExactCol = normalizedFinale
                       ? week.days.findIndex((day) => day.iso === normalizedFinale.date)
                       : -1;
@@ -822,6 +873,8 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                       : week.wStart >= normalizedFinale.date
                         ? 0
                         : finaleExactCol;
+                    const showMonthSplit =
+                      hasSplit && preLeaveEndCol < week.transitionCol && postLeaveStartCol !== 0;
 
                     return (
                       <div
@@ -829,14 +882,14 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         data-week-month={week.ownerMonthName}
                         ref={isTargetWeek ? currentCalendarRowRef : undefined}
                         className={`relative min-h-[56px] rounded-lg border pb-1 flex flex-col justify-between overflow-hidden ${
-                          isFinaleWeek
+                          isKickoffWeek || isFinaleWeek
                             ? 'border-amber-500/40 bg-slate-950/65'
-                            : postLeaveStartCol === 0
+                            : preLeaveEndCol === 6 || postLeaveStartCol === 0
                               ? 'border-slate-800/60 bg-slate-950/40'
                               : 'border-slate-800/80 bg-slate-950/55'
                         }`}
                       >
-                        {hasSplit && (
+                        {showMonthSplit && (
                           <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 grid grid-cols-7 rounded-lg overflow-hidden"
@@ -854,6 +907,25 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                           </div>
                         )}
 
+                        {preLeaveEndCol >= 0 && (
+                          <div
+                            aria-hidden="true"
+                            data-testid={isKickoffWeek ? 'itinerary-pre-leave-boundary' : undefined}
+                            className="pointer-events-none absolute inset-0 grid grid-cols-7"
+                          >
+                            <div
+                              style={{
+                                gridColumn: `1 / span ${preLeaveEndCol + 1}`,
+                              }}
+                              className={`outside-leave-hatch ${
+                                preLeaveEndCol < 6
+                                  ? 'border-r-2 border-amber-400/70 bg-amber-500/[0.045]'
+                                  : 'bg-slate-950/45'
+                              }`}
+                            />
+                          </div>
+                        )}
+
                         {postLeaveStartCol >= 0 && (
                           <div
                             aria-hidden="true"
@@ -864,7 +936,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                               style={{
                                 gridColumn: `${postLeaveStartCol + 1} / span ${7 - postLeaveStartCol}`,
                               }}
-                              className={`post-leave-hatch ${
+                              className={`outside-leave-hatch ${
                                 postLeaveStartCol > 0
                                   ? 'border-l-2 border-amber-400/70 bg-amber-500/[0.045]'
                                   : 'bg-slate-950/45'
@@ -888,20 +960,28 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         <div className="relative z-10 grid grid-cols-7">
                           {week.days.map((day, colIdx) => {
                             const isToday = day.iso === todayIso;
+                            const isKickoffDay = normalizedKickoff?.date === day.iso;
+                            const isBeforeKickoff = Boolean(
+                              normalizedKickoff && day.iso < normalizedKickoff.date
+                            );
                             const isFinaleDay = normalizedFinale?.date === day.iso;
                             const isAfterFinale = Boolean(
                               normalizedFinale && day.iso > normalizedFinale.date
                             );
                             const isFirstOfMonth = day.dayNum === 1;
-                            const isSplitBoundary = hasSplit && colIdx === week.transitionCol;
+                            const isSplitBoundary = showMonthSplit && colIdx === week.transitionCol;
+                            const isKickoffBoundary =
+                              isKickoffWeek && colIdx === kickoffExactCol && colIdx < 6;
                             const isFinaleBoundary = isFinaleWeek && colIdx === finaleExactCol && colIdx > 0;
-                            const isOutgoingMuted = hasSplit && colIdx < week.transitionCol;
+                            const isOutgoingMuted = showMonthSplit && colIdx < week.transitionCol;
 
                             return (
                               <div
                                 key={day.iso}
                                 aria-current={isToday ? 'date' : undefined}
                                 className={`px-1 sm:px-1.5 pt-1 text-[11px] sm:text-xs flex items-center justify-between ${
+                                  isKickoffBoundary ? 'border-r-2 border-amber-400/70' : ''
+                                } ${
                                   isFinaleBoundary
                                     ? 'border-l-2 border-amber-400/70'
                                     : isSplitBoundary
@@ -910,9 +990,9 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                                 } ${
                                   isToday
                                     ? 'font-bold text-sky-300'
-                                    : isFinaleDay
+                                    : isKickoffDay || isFinaleDay
                                       ? 'font-bold text-amber-300'
-                                      : isAfterFinale
+                                      : isBeforeKickoff || isAfterFinale
                                         ? 'text-slate-500'
                                         : isFirstOfMonth
                                           ? 'font-bold text-sky-300'
@@ -926,7 +1006,9 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                                     <>
                                       <span
                                         className={`${
-                                          isAfterFinale && !isToday ? 'text-slate-500' : 'text-sky-400'
+                                          (isBeforeKickoff || isAfterFinale) && !isToday
+                                            ? 'text-slate-500'
+                                            : 'text-sky-400'
                                         } mr-0.5`}
                                       >
                                         {day.monthShort}
@@ -952,6 +1034,23 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                           className="relative z-10 grid grid-cols-7 gap-0.5 px-0.5 mt-0.5"
                           style={{ gridAutoFlow: 'dense' }}
                         >
+                          {isKickoffWeek && normalizedKickoff && (
+                            <div
+                              data-testid="itinerary-kickoff-calendar"
+                              style={{
+                                gridColumn: `1 / span ${kickoffExactCol + 1}`,
+                              }}
+                              title={`${normalizedKickoff.label}: ${formatShortDayDate(normalizedKickoff.date)}`}
+                              className="min-w-0 truncate rounded border border-amber-400/65 bg-amber-500/15 px-1.5 py-0.5 text-right text-[11px] sm:text-xs font-semibold text-amber-200 select-text flex items-center justify-end gap-1.5"
+                            >
+                              <span
+                                className="inline-block h-2 w-2 rotate-45 rounded-[1px] bg-amber-400 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{normalizedKickoff.label}</span>
+                            </div>
+                          )}
+
                           {weekBars.map(({ leg, idx, barStart, barEnd }) => {
                             let cStart = 0;
                             let cEnd = 6;
@@ -1012,25 +1111,54 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
             data-testid="itinerary-list-scroll"
             className="overflow-y-auto flex-1"
           >
-            {groupedByMonth.map(({ ym, monthName, legs, hasFinale }, mIdx) => {
-              const isFinaleOnlySection = hasFinale && legs.length === 0;
+            {groupedByMonth.map(({ ym, monthName, legs, hasKickoff, hasFinale }, mIdx) => {
+              const isMilestoneOnlySection = (hasKickoff || hasFinale) && legs.length === 0;
               return (
                 <section
                   key={ym}
-                  className={`flex ${isFinaleOnlySection ? 'min-h-[72px]' : 'min-h-[88px]'} ${
+                  className={`flex ${isMilestoneOnlySection ? 'min-h-[72px]' : 'min-h-[88px]'} ${
                     mIdx > 0 ? 'border-t border-slate-800/80' : ''
                   }`}
                 >
                   <StickyMonthGutter
                     label={monthName}
                     zClass="z-10"
-                    tone={isFinaleOnlySection ? 'amber' : 'sky'}
+                    tone={isMilestoneOnlySection ? 'amber' : 'sky'}
                   />
                   <div
                     className={`flex-1 min-w-0 divide-y divide-slate-800/50 ${
-                      isFinaleOnlySection ? 'flex flex-col' : ''
+                      isMilestoneOnlySection ? 'flex flex-col' : ''
                     }`}
                   >
+                    {hasKickoff && normalizedKickoff && (
+                      <div
+                        data-testid="itinerary-kickoff-list"
+                        ref={isKickoffCurrent ? currentLegRowRef : undefined}
+                        aria-current={isKickoffCurrent ? 'date' : undefined}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-amber-500/[0.08] ${
+                          isMilestoneOnlySection && !hasFinale ? 'flex-1' : ''
+                        } ${
+                          isKickoffCurrent
+                            ? 'ring-2 ring-inset ring-amber-400/90'
+                            : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-amber-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="font-semibold text-amber-200 truncate">
+                            {normalizedKickoff.label}
+                          </span>
+                        </div>
+
+                        <span className="font-mono text-[11px] sm:text-xs font-semibold text-amber-300 tabular-nums shrink-0">
+                          {formatShortDayDate(normalizedKickoff.date)}
+                        </span>
+                      </div>
+                    )}
+
                     {legs.map((leg) => {
                       const city = cities[leg.dest];
                       const cityName = city?.name ?? leg.dest;
@@ -1087,7 +1215,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
                         ref={isFinaleCurrent ? currentLegRowRef : undefined}
                         aria-current={isFinaleCurrent ? 'date' : undefined}
                         className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs bg-amber-500/[0.08] ${
-                          isFinaleOnlySection ? 'flex-1' : ''
+                          isMilestoneOnlySection && !hasKickoff ? 'flex-1' : ''
                         } ${
                           isFinaleCurrent
                             ? 'ring-2 ring-inset ring-amber-400/90'
@@ -1122,6 +1250,7 @@ export const ItineraryPanel: React.FC<ItineraryPanelProps> = ({
 export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   isOpen,
   itinerary,
+  kickoff,
   finale,
   cities,
   legStatuses,
@@ -1142,6 +1271,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
       <ItineraryPanel
         isActive={isOpen}
         itinerary={itinerary}
+        kickoff={kickoff}
         finale={finale}
         cities={cities}
         legStatuses={legStatuses}

@@ -1,6 +1,6 @@
 import {
-  ItineraryFinaleConfig,
   ItineraryLegConfig,
+  ItineraryMilestoneConfig,
   ItineraryStopInput,
   TransitMode,
 } from './types';
@@ -110,7 +110,12 @@ export const ITINERARY_STOPS: ItineraryStopInput[] = [
 
 export const ITINERARY: ItineraryLegConfig[] = resolveItineraryStops(ITINERARY_STOPS);
 
-export const GARDEN_LEAVE_FINALE: ItineraryFinaleConfig = {
+export const GARDEN_LEAVE_KICKOFF: ItineraryMilestoneConfig = {
+  date: '2026-08-14',
+  label: 'Last day at Citadel',
+};
+
+export const GARDEN_LEAVE_FINALE: ItineraryMilestoneConfig = {
   date: '2027-04-19',
   label: 'Funemployment free trial expires',
 };

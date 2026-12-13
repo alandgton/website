@@ -108,19 +108,22 @@ export interface MapRenderConfig {
   admin1GeoJsonUrl: string;
 }
 
-export interface ItineraryFinaleConfig {
-  /** ISO YYYY-MM-DD boundary date when Garden Leave concludes */
+export interface ItineraryMilestoneConfig {
+  /** ISO YYYY-MM-DD boundary date */
   date: string;
   /** Milestone label rendered in Calendar and List views */
   label: string;
 }
+
+export type ItineraryFinaleConfig = ItineraryMilestoneConfig;
 
 export interface TravelMapConfig {
   title: string;
   subtitle: string;
   regions: Record<string, RegionCameraConfig>;
   itinerary: ItineraryLegConfig[];
-  finale?: ItineraryFinaleConfig;
+  kickoff?: ItineraryMilestoneConfig;
+  finale?: ItineraryMilestoneConfig;
   transitModes: Record<TransitMode, TransitModeStyleConfig>;
   mapConfig: MapRenderConfig;
   /** Optional per-city photo gallery map (keyed by cityId) */

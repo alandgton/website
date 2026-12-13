@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   GARDEN_LEAVE_FINALE,
+  GARDEN_LEAVE_KICKOFF,
   ITINERARY,
 } from '../src/sites/gardenleave/config/itinerary.config';
 import { computeJourneyStatuses } from '../src/sites/gardenleave/utils/legStatus';
@@ -22,7 +23,7 @@ const MONTH_NAMES = [
 ] as const;
 
 function deriveTripMonths() {
-  let minYm = ITINERARY[0].startDate.slice(0, 7);
+  let minYm = GARDEN_LEAVE_KICKOFF.date.slice(0, 7);
   let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
   for (const leg of ITINERARY) {
     const sYm = leg.startDate.slice(0, 7);
@@ -279,12 +280,15 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(dialog.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
 
-    // Scroll vertically to the top of the Calendar view to reveal August
+    // Scroll vertically to the top of the Calendar view to reveal August & kickoff milestone
     const calScroll = dialog.getByTestId('itinerary-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
     await expect(dialog.getByText('August', { exact: true })).toBeVisible();
+    await expect(dialog.getByTestId('itinerary-kickoff-calendar')).toHaveText(
+      GARDEN_LEAVE_KICKOFF.label
+    );
 
     // Scroll vertically to the bottom of the Calendar view to reveal the April 2027 finale milestone
     await calScroll.evaluate((el) => {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   GARDEN_LEAVE_FINALE,
+  GARDEN_LEAVE_KICKOFF,
   ITINERARY,
 } from '../src/sites/gardenleave/config/itinerary.config';
 import { trackRuntimeErrors } from './helpers';
@@ -21,7 +22,7 @@ const MONTH_NAMES = [
 ] as const;
 
 function deriveContinuousCalendarMonth() {
-  let minYm = ITINERARY[0].startDate.slice(0, 7);
+  let minYm = GARDEN_LEAVE_KICKOFF.date.slice(0, 7);
   let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
   for (const leg of ITINERARY) {
     const sYm = leg.startDate.slice(0, 7);
@@ -112,12 +113,16 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     const expectedMonth = deriveContinuousCalendarMonth();
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
-    // Scroll Calendar view to top to reveal August
+    // Scroll Calendar view to top to reveal August & kickoff boundary
     const calScroll = panel.getByTestId('itinerary-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
     await expect(panel.getByText('August', { exact: true })).toBeVisible();
+    await expect(panel.getByTestId('itinerary-pre-leave-boundary')).toBeVisible();
+    const calKickoff = panel.getByTestId('itinerary-kickoff-calendar');
+    await expect(calKickoff).toBeVisible();
+    await expect(calKickoff).toHaveText(GARDEN_LEAVE_KICKOFF.label);
 
     // Scroll Calendar view to bottom to reveal full-horizon April 2027 finale & hatched boundary
     await calScroll.evaluate((el) => {
@@ -129,7 +134,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(calFinale).toBeVisible();
     await expect(calFinale).toHaveText(GARDEN_LEAVE_FINALE.label);
 
-    // Switch to List view and verify centered current stop row, status glyphs, and April finale row
+    // Switch to List view and verify centered current stop row, status glyphs, kickoff, and April finale row
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     await expect(panel.locator('[aria-current="date"]')).toBeVisible();
@@ -138,6 +143,14 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
     const listScroll = panel.getByTestId('itinerary-list-scroll');
+    await listScroll.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    const listKickoff = panel.getByTestId('itinerary-kickoff-list');
+    await expect(listKickoff).toBeVisible();
+    await expect(listKickoff).toContainText(GARDEN_LEAVE_KICKOFF.label);
+    await expect(listKickoff).toContainText('Fri 8/14');
+
     await listScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
@@ -197,8 +210,18 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await expect(mobileKey).toBeVisible();
     await expect(panel.getByTestId('itinerary-stops-count')).toBeVisible();
 
-    // Scroll Calendar to bottom on 360px mobile and verify finale pill fits without truncation
+    // Scroll Calendar to top and bottom on 360px mobile and verify kickoff & finale pills fit without truncation
     const calScroll = panel.getByTestId('itinerary-calendar-scroll');
+    await calScroll.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    const calKickoffText = panel.getByTestId('itinerary-kickoff-calendar').locator('span').last();
+    await expect(calKickoffText).toBeVisible();
+    const calKickoffTruncated = await calKickoffText.evaluate(
+      (el) => el.scrollWidth > el.clientWidth + 1
+    );
+    expect(calKickoffTruncated).toBe(false);
+
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
@@ -214,6 +237,16 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await expect(mobileKey).toBeVisible();
 
     const listScroll = panel.getByTestId('itinerary-list-scroll');
+    await listScroll.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    const listKickoff = panel.getByTestId('itinerary-kickoff-list');
+    await expect(listKickoff).toBeVisible();
+    const listKickoffTruncated = await listKickoff
+      .locator('span.truncate')
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(listKickoffTruncated).toBe(false);
+
     await listScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });

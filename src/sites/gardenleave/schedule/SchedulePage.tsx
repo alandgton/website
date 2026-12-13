@@ -6,7 +6,7 @@ import {
   MainBackLink,
 } from '../../shared/FloatingHeader';
 import { ItineraryPanel } from '../components/ItineraryModal';
-import { GARDEN_LEAVE_FINALE, ITINERARY } from '../config/itinerary.config';
+import { GARDEN_LEAVE_FINALE, GARDEN_LEAVE_KICKOFF, ITINERARY } from '../config/itinerary.config';
 import { useResolvedCities } from '../hooks/useResolvedCities';
 import { computeJourneyStatuses } from '../utils/legStatus';
 
@@ -74,6 +74,7 @@ export const SchedulePage: React.FC = () => {
       >
         <ItineraryPanel
           itinerary={ITINERARY}
+          kickoff={GARDEN_LEAVE_KICKOFF}
           finale={GARDEN_LEAVE_FINALE}
           cities={cities}
           legStatuses={journeyStatuses.legStatuses}
