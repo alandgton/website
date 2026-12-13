@@ -24,7 +24,16 @@ export const SchedulePage: React.FC = () => {
   const { cities } = useResolvedCities(ITINERARY);
 
   const journeyStatuses = useMemo(
-    () => computeJourneyStatuses(ITINERARY, ITINERARY[0]?.source ?? 'NYC'),
+    () =>
+      computeJourneyStatuses(
+        ITINERARY,
+        ITINERARY[0]?.source ?? 'NYC',
+        undefined,
+        {
+          kickoffDate: GARDEN_LEAVE_KICKOFF.date,
+          finaleDate: GARDEN_LEAVE_FINALE.date,
+        }
+      ),
     []
   );
 

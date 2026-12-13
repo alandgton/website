@@ -99,6 +99,11 @@ export function findCurrentActiveLeg(
   return null;
 }
 
+export interface LeaveWindowBounds {
+  kickoffDate?: string;
+  finaleDate?: string;
+}
+
 export interface ComputedJourneyStatuses {
   todayIso: string;
   legStatuses: Record<number, LegStatus>;
@@ -114,7 +119,8 @@ export interface ComputedJourneyStatuses {
 export function computeJourneyStatuses(
   itinerary: ItineraryLegConfig[],
   homeCityId: string,
-  todayIso: string = getLocalTodayIso()
+  todayIso: string = getLocalTodayIso(),
+  leaveBounds?: LeaveWindowBounds
 ): ComputedJourneyStatuses {
   const legStatuses: Record<number, LegStatus> = {};
   const cityStatuses: Record<string, LegStatus> = {};
@@ -140,11 +146,28 @@ export function computeJourneyStatuses(
 
   const activeLeg = findCurrentActiveLeg(itinerary, todayIso);
 
+  let currentCityId: string | null = activeLeg?.dest ?? null;
+  if (!activeLeg && homeCityId) {
+    const kickoffIso = leaveBounds?.kickoffDate?.trim() || '';
+    const finaleIso = leaveBounds?.finaleDate?.trim() || '';
+    const firstIso = itinerary[0]?.startDate?.trim() || '';
+    const lastIso = itinerary[itinerary.length - 1]?.endDate?.trim() || '';
+    const isAfterStart = kickoffIso
+      ? todayIso > kickoffIso
+      : Boolean(firstIso && todayIso >= firstIso);
+    const isBeforeEnd = finaleIso
+      ? todayIso < finaleIso
+      : Boolean(lastIso && todayIso < lastIso);
+    if (isAfterStart && isBeforeEnd) {
+      currentCityId = homeCityId;
+    }
+  }
+
   return {
     todayIso,
     legStatuses,
     cityStatuses,
     currentLegId: activeLeg?.id ?? null,
-    currentCityId: activeLeg?.dest ?? null,
+    currentCityId,
   };
 }

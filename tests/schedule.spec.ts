@@ -113,7 +113,7 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     const expectedMonth = deriveContinuousCalendarMonth();
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
-    // Scroll Calendar view to top to reveal August & kickoff boundary
+    // Scroll Calendar view to top to reveal August, kickoff boundary & opening Sat 8/15 - Thu 8/20 NYC stay
     const calScroll = panel.getByTestId('itinerary-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
@@ -123,18 +123,24 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     const calKickoff = panel.getByTestId('itinerary-kickoff-calendar');
     await expect(calKickoff).toBeVisible();
     await expect(calKickoff).toHaveText(GARDEN_LEAVE_KICKOFF.label);
+    await expect(
+      panel.locator('[title="New York City (Done): Sat 8/15 – Thu 8/20"]').first()
+    ).toBeVisible();
 
-    // Scroll Calendar view to bottom to reveal full-horizon April 2027 finale & hatched boundary
+    // Scroll Calendar view to bottom to reveal continuous Thu 1/28 - Mon 4/19 NYC stay & April finale
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(panel.getByText('April', { exact: true })).toBeVisible();
     await expect(panel.getByTestId('itinerary-post-leave-boundary')).toBeVisible();
+    await expect(
+      panel.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
+    ).toBeVisible();
     const calFinale = panel.getByTestId('itinerary-finale-calendar');
     await expect(calFinale).toBeVisible();
     await expect(calFinale).toHaveText(GARDEN_LEAVE_FINALE.label);
 
-    // Switch to List view and verify centered current stop row, status glyphs, kickoff, and April finale row
+    // Switch to List view and verify centered current stop row, status glyphs, kickoff, home-base stays & finale
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     await expect(panel.locator('[aria-current="date"]')).toBeVisible();
@@ -150,10 +156,23 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(listKickoff).toBeVisible();
     await expect(listKickoff).toContainText(GARDEN_LEAVE_KICKOFF.label);
     await expect(listKickoff).toContainText('Fri 8/14');
+    const openingNycListRow = listScroll
+      .locator('[data-status]')
+      .filter({ hasText: 'Sat 8/15 – Thu 8/20' });
+    await expect(openingNycListRow).toBeVisible();
+    await expect(openingNycListRow).toContainText('New York City');
 
     await listScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
+    const trailingNycListRow = listScroll
+      .locator('[data-status]')
+      .filter({ hasText: 'Thu 1/28 – Mon 4/19' });
+    await expect(trailingNycListRow).toBeVisible();
+    await expect(trailingNycListRow).toContainText('New York City');
+    await expect(
+      listScroll.locator('[data-status]').filter({ hasText: 'Thu 1/28 – Sun 1/31' })
+    ).toHaveCount(0);
     const listFinale = panel.getByTestId('itinerary-finale-list');
     await expect(listFinale).toBeVisible();
     await expect(listFinale).toContainText(GARDEN_LEAVE_FINALE.label);
@@ -250,6 +269,15 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     await listScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
+    const trailingNycListRow = listScroll
+      .locator('[data-status]')
+      .filter({ hasText: 'Thu 1/28 – Mon 4/19' });
+    await expect(trailingNycListRow).toBeVisible();
+    const trailingNycTruncated = await trailingNycListRow
+      .locator('span.truncate')
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(trailingNycTruncated).toBe(false);
+
     const listFinale = panel.getByTestId('itinerary-finale-list');
     await expect(listFinale).toBeVisible();
     const listFinaleTruncated = await listFinale

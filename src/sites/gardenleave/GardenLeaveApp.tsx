@@ -229,7 +229,16 @@ export const App: React.FC = () => {
   const legsByMode = useMemo(() => computeLegsByMode(ITINERARY_LEGS), []);
 
   const journeyStatuses = useMemo(
-    () => computeJourneyStatuses(ITINERARY_LEGS, ITINERARY_LEGS[0]?.source ?? 'NYC'),
+    () =>
+      computeJourneyStatuses(
+        ITINERARY_LEGS,
+        ITINERARY_LEGS[0]?.source ?? 'NYC',
+        undefined,
+        {
+          kickoffDate: ITINERARY_KICKOFF?.date,
+          finaleDate: ITINERARY_FINALE?.date,
+        }
+      ),
     []
   );
 

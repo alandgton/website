@@ -280,7 +280,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(dialog.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
 
-    // Scroll vertically to the top of the Calendar view to reveal August & kickoff milestone
+    // Scroll vertically to the top of the Calendar view to reveal August, kickoff milestone & opening NYC stay
     const calScroll = dialog.getByTestId('itinerary-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
@@ -289,12 +289,18 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(dialog.getByTestId('itinerary-kickoff-calendar')).toHaveText(
       GARDEN_LEAVE_KICKOFF.label
     );
+    await expect(
+      dialog.locator('[title="New York City (Done): Sat 8/15 – Thu 8/20"]').first()
+    ).toBeVisible();
 
-    // Scroll vertically to the bottom of the Calendar view to reveal the April 2027 finale milestone
+    // Scroll vertically to the bottom of the Calendar view to reveal continuous NYC stay & April finale
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(dialog.getByText('April', { exact: true })).toBeVisible();
+    await expect(
+      dialog.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
+    ).toBeVisible();
     await expect(dialog.getByTestId('itinerary-finale-calendar')).toHaveText(
       GARDEN_LEAVE_FINALE.label
     );
