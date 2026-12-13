@@ -117,5 +117,5 @@ export const GARDEN_LEAVE_KICKOFF: ItineraryMilestoneConfig = {
 
 export const GARDEN_LEAVE_FINALE: ItineraryMilestoneConfig = {
   date: '2027-04-19',
-  label: 'Funemployment free trial expires',
+  label: 'Retirement free trial expires',
 };
