@@ -23,7 +23,6 @@ interface RegionSelectorBarProps {
   granularity: MapGranularity;
   isLoadingAdmin1: boolean;
   showGraticule: boolean;
-  isScheduleOpen?: boolean;
   onSelectRegion: (region: RegionCameraConfig) => void;
   onChangeGranularity: (granularity: MapGranularity) => void;
   onToggleGraticule: () => void;
@@ -61,7 +60,6 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
   granularity,
   isLoadingAdmin1,
   showGraticule,
-  isScheduleOpen = false,
   onSelectRegion,
   onChangeGranularity,
   onToggleGraticule,
@@ -313,7 +311,7 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
             )}
           </div>
 
-          {/* Schedule Modal Trigger */}
+          {/* Schedule View Trigger */}
           <button
             type="button"
             onClick={() => {
@@ -322,12 +320,7 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
               onOpenSchedule();
             }}
             title="View Full Schedule"
-            aria-expanded={isScheduleOpen}
-            className={`shrink-0 flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-medium transition ${
-              isScheduleOpen
-                ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-            }`}
+            className="shrink-0 flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition"
           >
             <Calendar className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
             <span>Schedule</span>

@@ -5,7 +5,6 @@ export default {
     './home/index.html',
     './work/index.html',
     './gardenleave/index.html',
-    './gardenleave/schedule/index.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {

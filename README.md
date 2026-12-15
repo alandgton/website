@@ -6,7 +6,7 @@ The site serves multiple isolated sub-sites from one repository:
 1. **Landing Page (`/`)** — Interactive neural mesh background connecting to each section of the site.
 2. **Home (`/home/`)** — Personal home space (under active development).
 3. **Work (`/work/`)** — Mobile-first vertical career experience timeline with unified floating expand/collapse controls.
-4. **Garden Leave (`/gardenleave/`)** — Interactive 2D vector travel map (2026–2027) with D3 projection, journey playback, and mobile-optimized physics.
+4. **Garden Leave (`/gardenleave/`)** — Travel schedule landing (Calendar & Monthly List) layered over the interactive 2D vector travel map (2026–2027) with D3 projection, journey playback, and mobile-optimized physics.
 
 ---
 
@@ -40,7 +40,7 @@ Vite is configured with a multi-page rollup (`rollupOptions.input` in `vite.conf
 | `index.html` | `src/sites/landing/main.tsx` | `/` | Root portal with links to Home, Work, Garden Leave |
 | `home/index.html` | `src/sites/home/main.tsx` | `/home/` | Home section |
 | `work/index.html` | `src/sites/work/main.tsx` | `/work/` | Work section |
-| `gardenleave/index.html` | `src/sites/gardenleave/main.tsx` | `/gardenleave/` | Interactive travel map |
+| `gardenleave/index.html` | `src/sites/gardenleave/main.tsx` | `/gardenleave/` | Travel schedule & interactive map |
 
 Each section compiles to its own static subfolder (`dist/`, `dist/home/`, `dist/work/`, `dist/gardenleave/`), which Cloudflare Pages natively maps to clean subpaths without server-side redirects or URL rewrites.
 
@@ -74,7 +74,7 @@ website/
 │       ├── gardenleave/            # Garden Leave 2D Travel Map
 │       │   ├── GardenLeaveApp.tsx  # Root travel map application
 │       │   ├── main.tsx
-│       │   ├── components/         # Map canvas & layers, schedule modal, selectors, playback
+│       │   ├── components/         # Map canvas & layers, schedule panel, selectors, playback
 │       │   ├── config/             # Regions, itinerary, transit, map presets
 │       │   ├── hooks/              # LOD topology, resolved cities, camera zoom
 │       │   └── utils/              # TopoJSON, geocoding, collision culling, arc math

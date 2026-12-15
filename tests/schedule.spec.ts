@@ -56,45 +56,42 @@ function deriveContinuousCalendarMonth() {
   );
 }
 
-test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desktop (1280x800)', () => {
+test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x800)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('renders modal-style SchedulePanel at /gardenleave/schedule without loading map topology or Close button', async ({
+  test('renders SchedulePanel by default over live map, switches cleanly to Map and back, and redirects /gardenleave/schedule', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
-    const topologyRequests: string[] = [];
 
-    page.on('request', (req) => {
-      if (req.url().includes('.topo.json')) {
-        topologyRequests.push(req.url());
-      }
-    });
-
-    // Exact shareable URL without trailing slash
-    await page.goto('/gardenleave/schedule');
+    // Extensionless /gardenleave lands directly on Schedule View
+    await page.goto('/gardenleave');
 
     await expect(page).toHaveTitle('Alan Ton @ Garden Leave');
 
-    const header = page.locator('header');
+    const overlay = page.getByTestId('schedule-overlay');
+    const header = overlay.locator('header');
     await expect(header.getByRole('link', { name: 'Main' })).toHaveAttribute('href', '/');
     await expect(header.getByRole('heading', { name: 'Alan Ton @ Garden Leave' })).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Map' })).toHaveAttribute(
-      'href',
-      '/gardenleave/'
-    );
+    const mapBtn = header.getByRole('button', { name: 'Map' });
+    await expect(mapBtn).toBeVisible();
+
+    // Live vector map mounts behind Schedule View while Map HUD controls stay hidden
+    await expect(page.locator('.countries-layer path').first()).toBeVisible();
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toHaveCount(0);
+    await expect(page.getByTestId('status-legend')).toHaveCount(0);
 
     const panel = page.getByTestId('schedule-panel');
     await expect(panel).toBeVisible();
 
-    // Standalone schedule is not a dismissible dialog and omits Close (X) button
+    // Unified Schedule surface is non-dialog and omits Close (X) button
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Close Schedule' })).toHaveCount(0);
     await expect(panel.getByTestId('schedule-stops-count')).toHaveText(
       `${ITINERARY.length} stops`
     );
 
-    // Pressing Escape does not dismiss the standalone schedule panel
+    // Pressing Escape does not dismiss Schedule View
     await page.keyboard.press('Escape');
     await expect(panel).toBeVisible();
 
@@ -178,19 +175,66 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Desk
     await expect(listFinale).toContainText(GARDEN_LEAVE_FINALE.label);
     await expect(listFinale).toContainText('Mon 4/19');
 
-    // Trailing slash URL and ?view=list query parameter also resolve cleanly
-    await page.goto('/gardenleave/schedule/?view=list');
+    // Clicking Map button transitions cleanly to Map View and pushes history
+    await mapBtn.click();
+    await expect(overlay).toHaveCount(0);
+    await expect(page).toHaveURL(/\/gardenleave\/?\?view=map$/);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
+    await expect(page.getByTestId('status-legend')).toBeVisible();
+
+    // Browser Back returns to Schedule View
+    await page.goBack();
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(/\/gardenleave\/?\?view=list$/);
+
+    // Clicking dimmed map backdrop outside SchedulePanel also opens Map View
+    await page.mouse.click(24, 400);
+    await expect(overlay).toHaveCount(0);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
+
+    // Clicking Schedule in RegionSelectorBar returns cleanly to Schedule View
+    await page.getByRole('button', { name: 'Schedule' }).click();
+    await expect(panel).toBeVisible();
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toHaveCount(0);
+
+    // Deep links (?view=list and ?view=map) resolve directly
+    await page.goto('/gardenleave/?view=list');
     await expect(page.getByTestId('schedule-panel').getByRole('tab', { name: 'List' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
 
-    expect(topologyRequests).toEqual([]);
+    await page.goto('/gardenleave/?view=map');
+    await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
+
+    // Legacy /gardenleave/schedule URLs 301-redirect to /gardenleave/ (preserving ?view=list)
+    await page.goto('/gardenleave/schedule');
+    await expect(page).toHaveURL(/\/gardenleave\/$/);
+    await expect(page.getByTestId('schedule-panel').getByRole('tab', { name: 'Calendar' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await page.goto('/gardenleave/schedule?view=list');
+    await expect(page).toHaveURL(/\/gardenleave\/\?view=list$/);
+    await expect(page.getByTestId('schedule-panel').getByRole('tab', { name: 'List' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await page.goto('/gardenleave/schedule/?view=list');
+    await expect(page).toHaveURL(/\/gardenleave\/\?view=list$/);
+    await expect(page.getByTestId('schedule-panel').getByRole('tab', { name: 'List' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
     expect(errors).toEqual([]);
   });
 });
 
-test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobile (390x844 & 360x740, touch)', () => {
+test.describe('Garden Leave Schedule Landing (/gardenleave) — Mobile (390x844 & 360x740, touch)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('fits narrow 360px and 390px mobile viewports cleanly without header truncation or horizontal overflow', async ({
@@ -199,17 +243,18 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
     const errors = trackRuntimeErrors(page);
 
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/gardenleave/schedule');
+    await page.goto('/gardenleave');
 
-    const header = page.locator('header');
+    const overlay = page.getByTestId('schedule-overlay');
+    const header = overlay.locator('header');
     const mainLink = header.getByRole('link', { name: 'Main' });
     const heading = header.getByRole('heading', { name: 'Alan Ton @ Garden Leave' });
-    const mapLink = header.getByRole('link', { name: 'Map' });
+    const mapBtn = header.getByRole('button', { name: 'Map' });
 
     const [mainBox, titleBox, mapBox] = await Promise.all([
       mainLink.boundingBox(),
       heading.boundingBox(),
-      mapLink.boundingBox(),
+      mapBtn.boundingBox(),
     ]);
     expect(mainBox && titleBox && mapBox).toBeTruthy();
     if (mainBox && titleBox && mapBox) {
@@ -289,6 +334,13 @@ test.describe('Garden Leave Standalone Schedule (/gardenleave/schedule) — Mobi
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
     expect(hasOverflow360).toBe(false);
+
+    // Tapping Map transitions cleanly to Map View on narrow mobile and Schedule returns
+    await mapBtn.tap();
+    await expect(overlay).toHaveCount(0);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Schedule' }).tap();
+    await expect(panel).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
     const hasOverflow390 = await page.evaluate(

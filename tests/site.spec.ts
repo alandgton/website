@@ -405,6 +405,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await page.goto('/gardenleave/');
 
     await expect(page).toHaveTitle('Alan Ton @ Garden Leave');
+    await page.getByRole('button', { name: 'Map' }).click();
 
     const svg = page.locator('main svg.touch-none');
     await expect(svg).toBeVisible();

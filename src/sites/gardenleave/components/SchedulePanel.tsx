@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, List, X } from 'lucide-react';
+import { Calendar, List } from 'lucide-react';
 import {
   CityConfig,
   ItineraryLegConfig,
@@ -22,24 +22,11 @@ export interface SchedulePanelProps {
   legStatuses?: Record<number, LegStatus>;
   liveCurrentLegId?: number | null;
   todayIso?: string;
+  mode?: 'calendar' | 'list';
   initialMode?: 'calendar' | 'list';
+  onModeChange?: (mode: 'calendar' | 'list') => void;
   isActive?: boolean;
   className?: string;
-  /** When provided, renders the modal Close (X) button and enables Escape-to-close. */
-  onClose?: () => void;
-}
-
-interface ScheduleModalProps {
-  isOpen: boolean;
-  itinerary: ItineraryLegConfig[];
-  homeCityId?: string;
-  kickoff?: ItineraryMilestoneConfig;
-  finale?: ItineraryMilestoneConfig;
-  cities: Record<string, CityConfig>;
-  legStatuses?: Record<number, LegStatus>;
-  liveCurrentLegId?: number | null;
-  todayIso?: string;
-  onClose: () => void;
 }
 
 interface TripMonth {
@@ -623,10 +610,11 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   legStatuses,
   liveCurrentLegId,
   todayIso: todayIsoProp,
+  mode,
   initialMode = 'calendar',
+  onModeChange,
   isActive = true,
   className = 'w-full max-w-xl max-h-[82dvh]',
-  onClose,
 }) => {
   const resolvedHomeCityId = (homeCityId ?? itinerary[0]?.source ?? 'NYC').trim();
   const normalizedKickoff = useMemo<ItineraryMilestoneConfig | undefined>(() => {
@@ -648,7 +636,18 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
     [itinerary, normalizedKickoff, normalizedFinale]
   );
 
-  const [activeMode, setActiveMode] = useState<'calendar' | 'list'>(initialMode);
+  const [uncontrolledMode, setUncontrolledMode] = useState<'calendar' | 'list'>(initialMode);
+  const activeMode = mode ?? uncontrolledMode;
+
+  const handleSelectMode = useCallback(
+    (nextMode: 'calendar' | 'list') => {
+      if (mode === undefined) {
+        setUncontrolledMode(nextMode);
+      }
+      onModeChange?.(nextMode);
+    },
+    [mode, onModeChange]
+  );
 
   const calendarContainerRef = useRef<HTMLDivElement>(null);
   const currentCalendarRowRef = useRef<HTMLDivElement>(null);
@@ -675,20 +674,9 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   );
 
   useEffect(() => {
-    if (!isActive) return;
-    setActiveMode(initialMode);
-  }, [initialMode, isActive]);
-
-  useEffect(() => {
-    if (!isActive || !onClose) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, onClose]);
+    if (!isActive || mode !== undefined) return;
+    setUncontrolledMode(initialMode);
+  }, [initialMode, isActive, mode]);
 
   const displayStays = useMemo(
     () =>
@@ -908,7 +896,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   return (
     <div
       data-testid="schedule-panel"
-      onClick={onClose ? (e) => e.stopPropagation() : undefined}
+      onClick={(e) => e.stopPropagation()}
       className={`${className} rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100`}
     >
         {/* Modal Header */}
@@ -923,7 +911,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
               type="button"
               role="tab"
               aria-selected={activeMode === 'calendar'}
-              onClick={() => setActiveMode('calendar')}
+              onClick={() => handleSelectMode('calendar')}
               className={`flex items-center gap-1 rounded-md px-2 sm:px-2.5 py-1 text-xs font-semibold transition ${
                 activeMode === 'calendar'
                   ? 'bg-sky-500 text-slate-950'
@@ -937,7 +925,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
               type="button"
               role="tab"
               aria-selected={activeMode === 'list'}
-              onClick={() => setActiveMode('list')}
+              onClick={() => handleSelectMode('list')}
               className={`flex items-center gap-1 rounded-md px-2 sm:px-2.5 py-1 text-xs font-semibold transition ${
                 activeMode === 'list'
                   ? 'bg-sky-500 text-slate-950'
@@ -958,31 +946,12 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {onClose ? (
-              <>
-                {activeMode === 'list' && (
-                  <span className="hidden md:inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300">
-                    {itinerary.length} stops
-                  </span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close Schedule"
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <span
-                data-testid="schedule-stops-count"
-                className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300"
-              >
-                {itinerary.length} stops
-              </span>
-            )}
+            <span
+              data-testid="schedule-stops-count"
+              className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300"
+            >
+              {itinerary.length} stops
+            </span>
           </div>
         </div>
 
@@ -1410,44 +1379,6 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
             })}
           </div>
         )}
-    </div>
-  );
-};
-
-export const ScheduleModal: React.FC<ScheduleModalProps> = ({
-  isOpen,
-  itinerary,
-  homeCityId,
-  kickoff,
-  finale,
-  cities,
-  legStatuses,
-  liveCurrentLegId,
-  todayIso,
-  onClose,
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Schedule"
-      onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4 backdrop-blur-[2px]"
-    >
-      <SchedulePanel
-        isActive={isOpen}
-        itinerary={itinerary}
-        homeCityId={homeCityId}
-        kickoff={kickoff}
-        finale={finale}
-        cities={cities}
-        legStatuses={legStatuses}
-        liveCurrentLegId={liveCurrentLegId}
-        todayIso={todayIso}
-        onClose={onClose}
-      />
     </div>
   );
 };

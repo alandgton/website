@@ -59,6 +59,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
+    await page.getByRole('button', { name: 'Map' }).tap();
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
@@ -102,48 +103,53 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Schedule modal pins Close button to top-right across Calendar and List views', async ({
+  test('Schedule landing keeps stops badge pinned to top-right across Calendar and List views and transitions cleanly to Map and back', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
 
-    await page.getByRole('button', { name: 'Schedule' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Close Schedule' })).toHaveCount(0);
 
-    const dialog = page.getByRole('dialog', { name: 'Schedule' });
-    await expect(dialog).toBeVisible();
+    const panel = page.getByTestId('schedule-panel');
+    await expect(panel).toBeVisible();
 
-    const modalCard = dialog.locator('> div');
-    const closeBtn = dialog.getByRole('button', { name: 'Close Schedule' });
-    const tablistEl = dialog.getByRole('tablist', { name: 'Schedule View' });
+    const stopsBadge = panel.getByTestId('schedule-stops-count');
+    const tablistEl = panel.getByRole('tablist', { name: 'Schedule View' });
 
-    const cardCal = await modalCard.boundingBox();
-    const closeCal = await closeBtn.boundingBox();
+    const cardCal = await panel.boundingBox();
+    const badgeCal = await stopsBadge.boundingBox();
     const tablistCal = await tablistEl.boundingBox();
     expect(cardCal).not.toBeNull();
-    expect(closeCal).not.toBeNull();
+    expect(badgeCal).not.toBeNull();
     expect(tablistCal).not.toBeNull();
 
-    // Close button stays aligned on Row 1 at the top-right corner of the modal card
-    expect(Math.abs(closeCal!.y - tablistCal!.y)).toBeLessThan(12);
-    expect(closeCal!.x + closeCal!.width).toBeGreaterThan(cardCal!.x + cardCal!.width - 24);
+    // Stops badge stays aligned on Row 1 at the top-right corner of the Schedule card
+    expect(Math.abs(badgeCal!.y + badgeCal!.height / 2 - (tablistCal!.y + tablistCal!.height / 2))).toBeLessThan(8);
+    expect(badgeCal!.x + badgeCal!.width).toBeGreaterThan(cardCal!.x + cardCal!.width - 28);
 
-    const relXCal = Math.round(closeCal!.x - cardCal!.x);
-    const relYCal = Math.round(closeCal!.y - cardCal!.y);
+    const relXCal = Math.round(badgeCal!.x - cardCal!.x);
+    const relYCal = Math.round(badgeCal!.y - cardCal!.y);
 
-    // Toggle to List view and confirm the Close button stays at the exact same top-right spot
-    await dialog.getByRole('tab', { name: 'List' }).tap();
-    const cardList = await modalCard.boundingBox();
-    const closeList = await closeBtn.boundingBox();
+    // Toggle to List view and confirm the stops badge stays at the exact same top-right spot
+    await panel.getByRole('tab', { name: 'List' }).tap();
+    const cardList = await panel.boundingBox();
+    const badgeList = await stopsBadge.boundingBox();
     expect(cardList).not.toBeNull();
-    expect(closeList).not.toBeNull();
+    expect(badgeList).not.toBeNull();
 
-    expect(Math.round(closeList!.x - cardList!.x)).toBe(relXCal);
-    expect(Math.round(closeList!.y - cardList!.y)).toBe(relYCal);
+    expect(Math.round(badgeList!.x - cardList!.x)).toBe(relXCal);
+    expect(Math.round(badgeList!.y - cardList!.y)).toBe(relYCal);
 
-    await closeBtn.tap();
-    await expect(dialog).toHaveCount(0);
+    // Tap Map to reveal interactive map, then Schedule to return
+    await page.getByRole('button', { name: 'Map' }).tap();
+    await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Schedule' }).tap();
+    await expect(panel).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -153,6 +159,22 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
+
+    // Mobile Schedule landing renders static read-only status strip below header across Calendar & List
+    const panel = page.getByTestId('schedule-panel');
+    const mobileKey = panel.getByTestId('schedule-status-key-mobile');
+    await expect(mobileKey).toBeVisible();
+    await expect(mobileKey.locator('button')).toHaveCount(0);
+    await expect(mobileKey.getByText('Done', { exact: true })).toBeVisible();
+    await expect(mobileKey.getByText('Booked', { exact: true })).toBeVisible();
+    await expect(mobileKey.getByText('TBD', { exact: true })).toBeVisible();
+
+    await panel.getByRole('tab', { name: 'List' }).tap();
+    await expect(mobileKey).toBeVisible();
+    await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
+
+    // Switch to Map View
+    await page.getByRole('button', { name: 'Map' }).tap();
 
     // Unified Bottom Legend Card includes static read-only Done / Booked / TBD items (0 toggle buttons)
     const statusLegend = page.getByTestId('status-legend');
@@ -173,21 +195,6 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await statusLegend.getByText('Done', { exact: true }).tap();
     await statusLegend.getByText('TBD', { exact: true }).tap();
     expect(await page.locator('.transit-lines-layer > g').count()).toBe(totalLegsBefore);
-
-    // Mobile Schedule modal renders static read-only status strip below header across Calendar & List
-    await page.getByRole('button', { name: 'Schedule' }).tap();
-    const dialog = page.getByRole('dialog', { name: 'Schedule' });
-    const mobileKey = dialog.getByTestId('schedule-status-key-mobile');
-    await expect(mobileKey).toBeVisible();
-    await expect(mobileKey.locator('button')).toHaveCount(0);
-    await expect(mobileKey.getByText('Done', { exact: true })).toBeVisible();
-    await expect(mobileKey.getByText('Booked', { exact: true })).toBeVisible();
-    await expect(mobileKey.getByText('TBD', { exact: true })).toBeVisible();
-
-    await dialog.getByRole('tab', { name: 'List' }).tap();
-    await expect(mobileKey).toBeVisible();
-    await expect(dialog.locator('[data-status="tbd"]').first()).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close Schedule' }).tap();
 
     // Journey Playback leg banner shows compact read-only status pill across Done, Booked, and TBD legs
     await page.locator('button[title="Start Interactive Journey Playback"]').tap();
@@ -214,6 +221,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
 
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/gardenleave/');
+    await page.getByRole('button', { name: 'Map' }).tap();
 
     const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
     await expect(scheduleBtn).toBeVisible();
@@ -241,6 +249,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
+    await page.getByRole('button', { name: 'Map' }).click();
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
@@ -275,21 +284,19 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Centered Schedule modal opens on current month Calendar, switches to List with Weekday M/D dates, and stays read-only', async ({
+  test('Schedule landing opens on current month Calendar, switches to List with Weekday M/D dates, stays read-only, and switches cleanly to Map and back', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
 
-    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
-    await scheduleBtn.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const panel = page.getByTestId('schedule-panel');
+    await expect(panel).toBeVisible();
 
-    const dialog = page.getByRole('dialog', { name: 'Schedule' });
-    await expect(dialog).toBeVisible();
-
-    const calendarTab = dialog.getByRole('tab', { name: 'Calendar' });
-    const listTab = dialog.getByRole('tab', { name: 'List' });
+    const calendarTab = panel.getByRole('tab', { name: 'Calendar' });
+    const listTab = panel.getByRole('tab', { name: 'List' });
     await expect(calendarTab).toHaveAttribute('aria-selected', 'true');
     await expect(listTab).toHaveAttribute('aria-selected', 'false');
 
@@ -302,54 +309,66 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
       tripMonths.find((m) => m.month === now.getMonth()) ??
       tripMonths[0];
 
-    await expect(dialog.getByText(expectedMonth.name, { exact: true })).toBeVisible();
-    await expect(dialog.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)).toHaveCount(0);
-    await expect(dialog.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
+    await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
+    await expect(panel.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
 
     // Scroll vertically to the top of the Calendar view to reveal August, kickoff milestone & opening NYC stay
-    const calScroll = dialog.getByTestId('schedule-calendar-scroll');
+    const calScroll = panel.getByTestId('schedule-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
     });
-    await expect(dialog.getByText('August', { exact: true })).toBeVisible();
-    await expect(dialog.getByTestId('schedule-kickoff-calendar')).toHaveText(
+    await expect(panel.getByText('August', { exact: true })).toBeVisible();
+    await expect(panel.getByTestId('schedule-kickoff-calendar')).toHaveText(
       GARDEN_LEAVE_KICKOFF.label
     );
     await expect(
-      dialog.locator('[title="New York City (Done): Sat 8/15 – Thu 8/20"]').first()
+      panel.locator('[title="New York City (Done): Sat 8/15 – Thu 8/20"]').first()
     ).toBeVisible();
 
     // Scroll vertically to the bottom of the Calendar view to reveal continuous NYC stay & April finale
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
-    await expect(dialog.getByText('April', { exact: true })).toBeVisible();
+    await expect(panel.getByText('April', { exact: true })).toBeVisible();
     await expect(
-      dialog.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
+      panel.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
     ).toBeVisible();
-    await expect(dialog.getByTestId('schedule-finale-calendar')).toHaveText(
+    await expect(panel.getByTestId('schedule-finale-calendar')).toHaveText(
       GARDEN_LEAVE_FINALE.label
     );
 
     // Switch to List view (Monthly Agenda Timeline) and verify it centers on the current row
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
-    const currentRow = dialog.locator('[aria-current="date"]');
+    const currentRow = panel.locator('[aria-current="date"]');
     await expect(currentRow).toBeVisible();
 
-    // Clicking the centered current row keeps the modal open (read-only)
+    // Clicking the centered current row keeps Schedule View open (read-only)
     await currentRow.click();
-    await expect(dialog).toBeVisible();
+    await expect(panel).toBeVisible();
 
-    // Close via Escape
+    // Pressing Escape keeps Schedule View open
     await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeVisible();
 
-    // Reopen and close via Close button
+    // Switch to Map View, activate Journey Playback, then return to Schedule via RegionSelectorBar
+    await page.getByRole('button', { name: 'Map' }).click();
+    await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
+    const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
+    await expect(playJourneyBtn).toBeVisible();
+    await playJourneyBtn.click();
+    await expect(page.locator('button[title="Play Journey"]')).toBeVisible();
+
+    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
     await scheduleBtn.click();
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close Schedule' }).click();
-    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
+
+    // Returning to Map confirms playback state was cleanly reset
+    await page.getByRole('button', { name: 'Map' }).click();
+    await expect(playJourneyBtn).toBeVisible();
+    await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
 
     expect(errors).toEqual([]);
   });
@@ -400,6 +419,9 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(page.locator('.admin1-layer path[fill="#183052"]').first()).toBeVisible();
     await expect(page.locator('.countries-layer path[fill="#183052"]').first()).toBeVisible();
 
+    // Switch from Schedule View to Map View before interacting with pins and background
+    await page.getByRole('button', { name: 'Map' }).click();
+
     // Selecting a city opens its photo postcard, and clicking empty map background still clears selection
     await page.locator('.cities-layer g').first().click({ force: true });
     await expect(page.locator('aside[aria-label^="Photos from"]')).toBeVisible();
@@ -410,12 +432,27 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('encodes Done/Booked/TBD on lines, pins, landmass, and ScheduleModal while keeping MapHoverTooltip free of status pills', async ({
+  test('encodes Done/Booked/TBD on lines, pins, landmass, and SchedulePanel while keeping MapHoverTooltip free of status pills', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
+
+    // Desktop Schedule landing shows inline static status key and status-styled Calendar/List items
+    const panel = page.getByTestId('schedule-panel');
+    const desktopKey = panel.getByTestId('schedule-status-key-desktop');
+    await expect(desktopKey).toBeVisible();
+    await expect(desktopKey.locator('button')).toHaveCount(0);
+    await expect(panel.locator('[data-status="done"]').first()).toBeVisible();
+    await expect(panel.locator('[data-status="booked"]').first()).toBeVisible();
+
+    await panel.getByRole('tab', { name: 'List' }).click();
+    await expect(desktopKey).toBeVisible();
+    await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
+
+    // Switch to Map View
+    await page.getByRole('button', { name: 'Map' }).click();
     await expect(page.locator('.cities-layer g').first()).toBeVisible();
 
     // Unified static bottom status legend has zero toggle buttons
@@ -479,19 +516,6 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(legTooltip).toContainText('Vail');
     await expect(legTooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
 
-    // Desktop Schedule modal shows inline static status key and status-styled Calendar/List items
-    await page.getByRole('button', { name: 'Schedule' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Schedule' });
-    const desktopKey = dialog.getByTestId('schedule-status-key-desktop');
-    await expect(desktopKey).toBeVisible();
-    await expect(desktopKey.locator('button')).toHaveCount(0);
-    await expect(dialog.locator('[data-status="done"]').first()).toBeVisible();
-    await expect(dialog.locator('[data-status="booked"]').first()).toBeVisible();
-
-    await dialog.getByRole('tab', { name: 'List' }).click();
-    await expect(desktopKey).toBeVisible();
-    await expect(dialog.locator('[data-status="tbd"]').first()).toBeVisible();
-
     expect(errors).toEqual([]);
   });
 
@@ -502,6 +526,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
 
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/gardenleave/');
+    await page.getByRole('button', { name: 'Map' }).click();
 
     const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
     await expect(scheduleBtn).toBeVisible();

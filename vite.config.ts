@@ -14,11 +14,17 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url));
  */
 function cleanDirectoryIndexPlugin(): Plugin {
   const createMiddleware = (baseDir: string): Connect.NextHandleFunction => {
-    return (req, _res, next) => {
+    return (req, res, next) => {
       if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) {
         return next();
       }
       const [rawPath, query] = req.url.split('?');
+      if (rawPath === '/gardenleave/schedule' || rawPath === '/gardenleave/schedule/') {
+        res.statusCode = 301;
+        res.setHeader('Location', `/gardenleave/${query ? `?${query}` : ''}`);
+        res.end();
+        return;
+      }
       if (!rawPath || rawPath.endsWith('/') || rawPath.includes('.')) {
         return next();
       }
@@ -43,11 +49,10 @@ function cleanDirectoryIndexPlugin(): Plugin {
 
 /**
  * Multi-page build: each HTML entry maps to a URL subpath on Cloudflare Pages.
- *   index.html                      -> /
- *   home/index.html                 -> /home/
- *   work/index.html                 -> /work/
- *   gardenleave/index.html          -> /gardenleave/
- *   gardenleave/schedule/index.html -> /gardenleave/schedule/
+ *   index.html             -> /
+ *   home/index.html        -> /home/
+ *   work/index.html        -> /work/
+ *   gardenleave/index.html -> /gardenleave/
  */
 export default defineConfig({
   appType: 'mpa',
@@ -62,7 +67,6 @@ export default defineConfig({
         home: resolve(rootDir, 'home/index.html'),
         work: resolve(rootDir, 'work/index.html'),
         gardenleave: resolve(rootDir, 'gardenleave/index.html'),
-        gardenleaveSchedule: resolve(rootDir, 'gardenleave/schedule/index.html'),
       },
     },
   },

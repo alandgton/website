@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GeoProjection } from 'd3-geo';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Map as MapIcon, Palmtree } from 'lucide-react';
+import {
+  FLOATING_ISLAND_BASE_CLASS,
+  HeaderDivider,
+  MainBackLink,
+} from '../shared/FloatingHeader';
 import {
   DEFAULT_TRAVEL_MAP_CONFIG,
   getPhotosForCity,
@@ -16,7 +21,7 @@ import { useResolvedCities } from './hooks/useResolvedCities';
 import { computeAllCityStats, computeLegsByMode, formatNights } from './utils/itineraryStats';
 import { computeJourneyStatuses } from './utils/legStatus';
 import { CityPhotoPostcard } from './components/CityPhotoPostcard';
-import { ScheduleModal } from './components/ScheduleModal';
+import { SchedulePanel } from './components/SchedulePanel';
 import { RegionSelectorBar } from './components/RegionSelectorBar';
 import { JourneyPlayback } from './components/JourneyPlayback';
 import { TransitLegendBar } from './components/TransitLegendBar';
@@ -124,15 +129,49 @@ const {
   cityPhotos: CITY_PHOTOS,
 } = DEFAULT_TRAVEL_MAP_CONFIG;
 
+type GardenLeaveSurface = 'schedule' | 'map';
+type ScheduleViewMode = 'calendar' | 'list';
+
+function readUrlViewState(): { surface: GardenLeaveSurface; scheduleMode: ScheduleViewMode } {
+  if (typeof window === 'undefined') {
+    return { surface: 'schedule', scheduleMode: 'calendar' };
+  }
+  const view = new URLSearchParams(window.location.search).get('view')?.trim().toLowerCase();
+  if (view === 'map') {
+    return { surface: 'map', scheduleMode: 'calendar' };
+  }
+  if (view === 'list') {
+    return { surface: 'schedule', scheduleMode: 'list' };
+  }
+  return { surface: 'schedule', scheduleMode: 'calendar' };
+}
+
+function buildGardenLeaveUrl(surface: GardenLeaveSurface, scheduleMode: ScheduleViewMode): string {
+  const url = new URL(window.location.href);
+  if (surface === 'map') {
+    url.searchParams.set('view', 'map');
+  } else if (scheduleMode === 'list') {
+    url.searchParams.set('view', 'list');
+  } else {
+    url.searchParams.delete('view');
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 export const App: React.FC = () => {
   // Layer visibility & granularity controls
   const [granularity, setGranularity] = useState<MapGranularity>('subregion');
   const [showGraticule, setShowGraticule] = useState<boolean>(true);
 
-  // Selection State
+  // Selection & Surface State
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
   const [selectedLegId, setSelectedLegId] = useState<number | null>(null);
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState<boolean>(false);
+  const [activeSurface, setActiveSurface] = useState<GardenLeaveSurface>(
+    () => readUrlViewState().surface
+  );
+  const [scheduleMode, setScheduleMode] = useState<ScheduleViewMode>(
+    () => readUrlViewState().scheduleMode
+  );
 
   // HUD overlay refs for dynamic unobstructed-viewport centering during Journey Playback
   const headerRef = useRef<HTMLElement>(null);
@@ -505,6 +544,65 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const resetMapTransientState = useCallback(() => {
+    if (followRafIdRef.current !== null) {
+      window.cancelAnimationFrame(followRafIdRef.current);
+      followRafIdRef.current = null;
+    }
+    setIsTimelineEnabled(false);
+    setIsPlayingTimeline(false);
+    setIsPostcardHovered(false);
+    setActivePhotoIndex(0);
+    setSelectedCityId(null);
+    setSelectedLegId(null);
+    if (activeRegionId !== 'world' && effectiveRegions.world) {
+      flyToRegion(effectiveRegions.world, 0);
+    }
+  }, [activeRegionId, effectiveRegions.world, flyToRegion]);
+
+  const handleOpenMap = useCallback(() => {
+    setActiveSurface('map');
+    const nextUrl = buildGardenLeaveUrl('map', scheduleMode);
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.pushState(null, '', nextUrl);
+    }
+  }, [scheduleMode]);
+
+  const handleOpenSchedule = useCallback(() => {
+    resetMapTransientState();
+    setActiveSurface('schedule');
+    const nextUrl = buildGardenLeaveUrl('schedule', scheduleMode);
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.pushState(null, '', nextUrl);
+    }
+  }, [resetMapTransientState, scheduleMode]);
+
+  const handleScheduleModeChange = useCallback(
+    (nextMode: ScheduleViewMode) => {
+      setScheduleMode(nextMode);
+      if (activeSurface === 'schedule') {
+        const nextUrl = buildGardenLeaveUrl('schedule', nextMode);
+        window.history.replaceState(null, '', nextUrl);
+      }
+    },
+    [activeSurface]
+  );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = readUrlViewState();
+      if (next.surface === 'schedule') {
+        resetMapTransientState();
+        setScheduleMode(next.scheduleMode);
+      }
+      setActiveSurface(next.surface);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [resetMapTransientState]);
+
   const handlePlaybackLayoutHeightChange = useCallback(() => {
     if (!isTimelineEnabled) return;
     scheduleFollowLeg(currentTimelineIndex);
@@ -541,21 +639,22 @@ export const App: React.FC = () => {
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col">
       {/* Top HUD: Title, Region Dropdown, Granularity, Schedule & Grid Toggle (Centered Island) */}
-      <RegionSelectorBar
-        containerRef={headerRef}
-        title={MAP_TITLE}
-        subtitle={MAP_SUBTITLE}
-        regions={effectiveRegions}
-        activeRegionId={activeRegionId}
-        granularity={granularity}
-        isLoadingAdmin1={isLoadingAdmin1}
-        showGraticule={showGraticule}
-        isScheduleOpen={isScheduleModalOpen}
-        onSelectRegion={handleSelectRegion}
-        onChangeGranularity={setGranularity}
-        onToggleGraticule={() => setShowGraticule((v) => !v)}
-        onOpenSchedule={() => setIsScheduleModalOpen((v) => !v)}
-      />
+      {activeSurface === 'map' && (
+        <RegionSelectorBar
+          containerRef={headerRef}
+          title={MAP_TITLE}
+          subtitle={MAP_SUBTITLE}
+          regions={effectiveRegions}
+          activeRegionId={activeRegionId}
+          granularity={granularity}
+          isLoadingAdmin1={isLoadingAdmin1}
+          showGraticule={showGraticule}
+          onSelectRegion={handleSelectRegion}
+          onChangeGranularity={setGranularity}
+          onToggleGraticule={() => setShowGraticule((v) => !v)}
+          onOpenSchedule={handleOpenSchedule}
+        />
+      )}
 
       {/* Main Declarative SVG Map Canvas */}
       <main className="relative flex-1 w-full h-full">
@@ -592,7 +691,7 @@ export const App: React.FC = () => {
         />
 
         {/* Floating Photo Postcard HUD (Desktop >= 640px during playback; mobile uses docked strip in JourneyPlayback) */}
-        {shouldMountPostcard && postcardCityId && (
+        {activeSurface === 'map' && shouldMountPostcard && postcardCityId && (
           <CityPhotoPostcard
             containerRef={postcardRef}
             city={resolvedCities[postcardCityId]}
@@ -608,21 +707,8 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Read-Only Centered Schedule Modal (Calendar & Monthly List) */}
-        <ScheduleModal
-          isOpen={isScheduleModalOpen}
-          itinerary={ITINERARY_LEGS}
-          kickoff={ITINERARY_KICKOFF}
-          finale={ITINERARY_FINALE}
-          cities={resolvedCities}
-          legStatuses={journeyStatuses.legStatuses}
-          liveCurrentLegId={journeyStatuses.currentLegId}
-          todayIso={journeyStatuses.todayIso}
-          onClose={() => setIsScheduleModalOpen(false)}
-        />
-
         {/* Loading / Geocoding Status Banners */}
-        {(isLoadingCountries || isGeocoding) && (
+        {activeSurface === 'map' && (isLoadingCountries || isGeocoding) && (
           <div className="pointer-events-none absolute top-28 right-4 z-20 flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-slate-200 shadow-xl backdrop-blur-md">
             <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
             <span>
@@ -633,7 +719,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {((unresolvedCities.length > 0 && !isGeocoding) || topologyError) && (
+        {activeSurface === 'map' && ((unresolvedCities.length > 0 && !isGeocoding) || topologyError) && (
           <div className="pointer-events-auto absolute top-28 left-4 z-20 flex flex-col gap-2">
             {unresolvedCities.length > 0 && !isGeocoding && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-950/90 px-3.5 py-2 text-xs text-amber-200 shadow-lg">
@@ -649,56 +735,112 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom HUD: Transit Legend + Opt-In Journey Playback */}
-      <footer
-        ref={footerRef}
-        className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 flex flex-col items-center gap-2 p-3 sm:p-4"
-      >
-        <div className="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
-          {!isTimelineEnabled && (
-            <TransitLegendBar
-              transitModes={TRANSIT_MODES}
-              legsByMode={legsByMode}
-            />
-          )}
+      {/* Default Schedule Landing Surface over Dimmed Live Vector Map */}
+      {activeSurface === 'schedule' && (
+        <div
+          data-testid="schedule-overlay"
+          onClick={handleOpenMap}
+          className="absolute inset-0 z-30 flex flex-col bg-slate-950/60 backdrop-blur-[2px]"
+        >
+          <header className="relative z-20 shrink-0 flex justify-center px-3 pt-3 sm:px-4 sm:pt-4">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`${FLOATING_ISLAND_BASE_CLASS} w-full max-w-[390px] sm:w-auto sm:max-w-none flex items-center justify-between sm:justify-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5`}
+            >
+              <MainBackLink gapClassName="gap-1 sm:gap-1.5" />
+              <HeaderDivider />
+              <h1
+                className="flex min-w-0 items-center gap-1.5 font-bold tracking-tight text-white whitespace-nowrap"
+                title={MAP_TITLE}
+              >
+                <Palmtree className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                <span className="truncate">{MAP_TITLE}</span>
+              </h1>
+              <HeaderDivider />
+              <button
+                type="button"
+                onClick={handleOpenMap}
+                title="Open Interactive Travel Map"
+                className="shrink-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/15 px-2 sm:px-2.5 py-1 text-xs font-medium text-sky-300 whitespace-nowrap transition-colors hover:bg-sky-500/25 hover:text-sky-200"
+              >
+                <MapIcon className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                <span>Map</span>
+              </button>
+            </div>
+          </header>
 
-          <JourneyPlayback
-            isEnabled={isTimelineEnabled}
-            isPlaying={isPlayingTimeline}
-            currentIndex={currentTimelineIndex}
-            itinerary={ITINERARY_LEGS}
-            cities={resolvedCities}
-            transitModes={TRANSIT_MODES}
-            legStatuses={journeyStatuses.legStatuses}
-            legsByMode={legsByMode}
-            playbackSpeedMs={playbackSpeedMs}
-            destPhotos={postcardPhotos}
-            activePhotoIndex={activePhotoIndex}
-            onChangePhotoIndex={setActivePhotoIndex}
-            onLayoutHeightChange={handlePlaybackLayoutHeightChange}
-            onToggleEnabled={handleToggleTimelineEnabled}
-            onTogglePlay={() => {
-              if (!isPlayingTimeline && currentTimelineIndex >= ITINERARY_LEGS.length - 1) {
-                setCurrentTimelineIndex(0);
-              }
-              setIsPlayingTimeline((p) => !p);
-            }}
-            onPrev={() => {
-              setIsPlayingTimeline(false);
-              setCurrentTimelineIndex((i) => Math.max(0, i - 1));
-            }}
-            onNext={() => {
-              setIsPlayingTimeline(false);
-              setCurrentTimelineIndex((i) => Math.min(ITINERARY_LEGS.length - 1, i + 1));
-            }}
-            onScrub={(idx) => {
-              setIsPlayingTimeline(false);
-              setCurrentTimelineIndex(idx);
-            }}
-            onChangeSpeed={setPlaybackSpeedMs}
-          />
+          <div
+            aria-label="Garden Leave Schedule"
+            className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center p-3 sm:p-4"
+          >
+            <SchedulePanel
+              itinerary={ITINERARY_LEGS}
+              kickoff={ITINERARY_KICKOFF}
+              finale={ITINERARY_FINALE}
+              cities={resolvedCities}
+              legStatuses={journeyStatuses.legStatuses}
+              liveCurrentLegId={journeyStatuses.currentLegId}
+              todayIso={journeyStatuses.todayIso}
+              mode={scheduleMode}
+              onModeChange={handleScheduleModeChange}
+              className="w-full max-w-xl max-h-[min(82dvh,100%)]"
+            />
+          </div>
         </div>
-      </footer>
+      )}
+
+      {/* Bottom HUD: Transit Legend + Opt-In Journey Playback */}
+      {activeSurface === 'map' && (
+        <footer
+          ref={footerRef}
+          className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 flex flex-col items-center gap-2 p-3 sm:p-4"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+            {!isTimelineEnabled && (
+              <TransitLegendBar
+                transitModes={TRANSIT_MODES}
+                legsByMode={legsByMode}
+              />
+            )}
+
+            <JourneyPlayback
+              isEnabled={isTimelineEnabled}
+              isPlaying={isPlayingTimeline}
+              currentIndex={currentTimelineIndex}
+              itinerary={ITINERARY_LEGS}
+              cities={resolvedCities}
+              transitModes={TRANSIT_MODES}
+              legStatuses={journeyStatuses.legStatuses}
+              legsByMode={legsByMode}
+              playbackSpeedMs={playbackSpeedMs}
+              destPhotos={postcardPhotos}
+              activePhotoIndex={activePhotoIndex}
+              onChangePhotoIndex={setActivePhotoIndex}
+              onLayoutHeightChange={handlePlaybackLayoutHeightChange}
+              onToggleEnabled={handleToggleTimelineEnabled}
+              onTogglePlay={() => {
+                if (!isPlayingTimeline && currentTimelineIndex >= ITINERARY_LEGS.length - 1) {
+                  setCurrentTimelineIndex(0);
+                }
+                setIsPlayingTimeline((p) => !p);
+              }}
+              onPrev={() => {
+                setIsPlayingTimeline(false);
+                setCurrentTimelineIndex((i) => Math.max(0, i - 1));
+              }}
+              onNext={() => {
+                setIsPlayingTimeline(false);
+                setCurrentTimelineIndex((i) => Math.min(ITINERARY_LEGS.length - 1, i + 1));
+              }}
+              onScrub={(idx) => {
+                setIsPlayingTimeline(false);
+                setCurrentTimelineIndex(idx);
+              }}
+              onChangeSpeed={setPlaybackSpeedMs}
+            />
+          </div>
+        </footer>
+      )}
     </div>
   );
 };
