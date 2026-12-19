@@ -309,15 +309,6 @@ export const GENERATED_CITY_PHOTOS: Record<string, CityPhotoConfig[]> = {
       "caption": "Prague Placeholder"
     }
   ],
-  "Rusutsu": [
-    {
-      "id": "Rusutsu-01_rusutsu-placeholder",
-      "src": "/gardenleave/photos/Rusutsu/01_rusutsu-placeholder.webp",
-      "width": 960,
-      "height": 720,
-      "caption": "Rusutsu Placeholder"
-    }
-  ],
   "Sanya": [
     {
       "id": "Sanya-01_sanya-placeholder",

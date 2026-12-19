@@ -425,14 +425,15 @@ function buildContinuousWeeks(months: TripMonth[]): ContinuousWeek[] {
   return weeks;
 }
 
-function getInitialMonthIndex(months: TripMonth[]): number {
+function getInitialMonthIndex(months: TripMonth[], todayIso: string): number {
   if (months.length === 0) return 0;
-  const now = new Date();
-  const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const match = /^(\d{4})-(\d{2})/.exec(todayIso.trim());
+  const currentYm = match ? `${match[1]}-${match[2]}` : getLocalTodayIso().slice(0, 7);
   const exactMatch = months.findIndex((m) => m.ym === currentYm);
   if (exactMatch >= 0) return exactMatch;
 
-  const monthMatch = months.findIndex((m) => m.month === now.getMonth());
+  const currentMonth = Number(currentYm.slice(5, 7)) - 1;
+  const monthMatch = months.findIndex((m) => m.month === currentMonth);
   if (monthMatch >= 0) return monthMatch;
 
   return 0;
@@ -746,7 +747,10 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
       });
   }, [displayStays, normalizedFinale, normalizedKickoff]);
 
-  const initialMonthIndex = useMemo(() => getInitialMonthIndex(months), [months]);
+  const initialMonthIndex = useMemo(
+    () => getInitialMonthIndex(months, todayIso),
+    [months, todayIso]
+  );
 
   const hasStartedAnyStay = useMemo(
     () => displayStays.some((stay) => stay.startDate <= todayIso),

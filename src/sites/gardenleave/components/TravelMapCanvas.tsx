@@ -133,8 +133,8 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
   );
 
   const indexedAdmin1 = useMemo(
-    () => (isSubregion ? indexGeoJsonFeatures(admin1GeoJson) : []),
-    [admin1GeoJson, isSubregion]
+    () => indexGeoJsonFeatures(admin1GeoJson),
+    [admin1GeoJson]
   );
 
   const cityToCountryFeatureIds = useMemo(
@@ -158,7 +158,7 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
   }, [indexedCountries, pathGenerator]);
 
   const admin1Paths = useMemo(() => {
-    if (!isSubregion || indexedAdmin1.length === 0) return [];
+    if (indexedAdmin1.length === 0) return [];
     return indexedAdmin1
       .map((item) => ({
         id: item.id,
@@ -166,7 +166,7 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
         d: pathGenerator(item.feature) || '',
       }))
       .filter((item) => Boolean(item.d));
-  }, [indexedAdmin1, pathGenerator, isSubregion]);
+  }, [indexedAdmin1, pathGenerator]);
 
   const setoIslandPaths = useMemo(() => {
     return SETO_INLAND_ISLANDS.features

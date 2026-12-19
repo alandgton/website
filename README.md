@@ -80,8 +80,7 @@ website/
 │       │   └── utils/              # TopoJSON, geocoding, collision culling, arc math
 │       └── shared/                 # Shared across sites
 │           ├── mountSite.tsx       # Standardized React root mount bootstrap
-│           ├── FloatingHeader.tsx  # Shared glassmorphic header primitives
-│           └── PlaceholderPage.tsx # Reusable "Work in Progress" page
+│           └── FloatingHeader.tsx  # Shared glassmorphic header primitives
 ├── tailwind.config.js
 ├── tsconfig.json
 └── vite.config.ts

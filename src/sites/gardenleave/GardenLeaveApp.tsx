@@ -703,7 +703,7 @@ export const App: React.FC = () => {
             isPlayingTimeline={isPlayingTimeline}
             isPausedByHover={isPostcardHovered}
             onHoverChange={setIsPostcardHovered}
-            onDismiss={!isTimelineEnabled ? () => setSelectedCityId(null) : undefined}
+            onDismiss={!isTimelineEnabled ? handleClearSelection : undefined}
           />
         )}
 

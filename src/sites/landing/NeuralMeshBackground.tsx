@@ -69,7 +69,10 @@ function getNeighbors(s: MeshState, node: Node, exclude?: Node): Node[] {
   );
 }
 
+const MAX_PULSES = 48;
+
 function firePulse(s: MeshState, a: Node, b: Node, hops = 4, speedMultiplier = 1.6): void {
+  if (s.pulses.length >= MAX_PULSES) return;
   s.pulses.push({
     a,
     b,
@@ -135,12 +138,13 @@ function drawConnectionFibers(
 function stepSimulation(ctx: CanvasRenderingContext2D, s: MeshState, dt: number): void {
   ctx.clearRect(0, 0, s.w, s.h);
 
-  // Physics update: drift, dampening, elastic walls
+  // Physics update: drift, frame-rate-independent dampening, elastic walls
+  const damping = Math.pow(0.98, dt * 60);
   for (const p of s.nodes) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= 0.98;
-    p.vy *= 0.98;
+    p.vx *= damping;
+    p.vy *= damping;
 
     if (p.x < 0) {
       p.x = 0;
@@ -334,6 +338,7 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     };
 
     const handleMouseMove = (e: MouseEvent) => {
+      if (!isAnimatedRef.current) return;
       const rect = canvas.getBoundingClientRect();
       s.mouse.x = e.clientX - rect.left;
       s.mouse.y = e.clientY - rect.top;
@@ -347,6 +352,7 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     };
 
     const handleClick = (e: MouseEvent) => {
+      if (!isAnimatedRef.current) return;
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
@@ -367,10 +373,6 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
           }
         }
       }
-
-      if (!isAnimatedRef.current) {
-        renderStaticConstellation(ctx, s);
-      }
     };
 
     const handleVisibilityChange = () => {
@@ -384,7 +386,7 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseleave', handleMouseLeave);
+    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
     window.addEventListener('click', handleClick);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
@@ -393,7 +395,7 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseleave', handleMouseLeave);
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
       window.removeEventListener('click', handleClick);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (s.rafId !== null) {
@@ -426,6 +428,7 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
   return (
     <canvas
       ref={canvasRef}
+      aria-hidden="true"
       className="fixed inset-0 w-full h-full pointer-events-none z-0"
       style={{ background: '#060913' }}
     />

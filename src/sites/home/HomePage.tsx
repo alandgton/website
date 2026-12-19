@@ -40,7 +40,6 @@ const ProfileAvatar: React.FC<ProfileAvatarProps> = ({ photoUrl, photoAlt }) => 
 
 interface HomePageProps {
   profile?: HomeProfileConfig;
-  cat?: HomeCatConfig;
   cats?: HomeCatConfig[];
 }
 
@@ -59,10 +58,9 @@ function resolveInitialCatId(cats: HomeCatConfig[]): CatId {
  */
 export const HomePage: React.FC<HomePageProps> = ({
   profile = HOME_PROFILE_CONFIG,
-  cat,
   cats = HOME_CATS,
 }) => {
-  const catList = cat ? [cat] : cats;
+  const catList = cats;
   const [activeCatId, setActiveCatId] = useState<CatId>(() => resolveInitialCatId(catList));
   const tabRefs = useRef<Partial<Record<CatId, HTMLButtonElement | null>>>({});
 

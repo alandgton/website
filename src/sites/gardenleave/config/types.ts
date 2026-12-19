@@ -115,8 +115,6 @@ export interface ItineraryMilestoneConfig {
   label: string;
 }
 
-export type ItineraryFinaleConfig = ItineraryMilestoneConfig;
-
 export interface TravelMapConfig {
   title: string;
   subtitle: string;

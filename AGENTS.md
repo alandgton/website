@@ -36,7 +36,7 @@ You are an expert full-stack engineer, minimalist UX architect, and cartographic
   - `/gardenleave/` → `src/sites/gardenleave/` (Unified Garden Leave experience: defaults to read-only `SchedulePanel` over the dimmed live 2D vector travel map with 0 ms transition into Map & Journey Playback; legacy `/gardenleave/schedule` 301-redirects to `/gardenleave/` via `public/_redirects` & `vite.config.ts`)
   - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js interactive cats — Candy & Gilbert: `HomePage.tsx`, `components/CatCard.tsx`, `three/` (`CatScene.ts`, `buildCatRig.ts`, `sharedTextures.ts`, `cats/`), `config/home.config.ts`)
   - `/work/` → `src/sites/work/` (Mobile-first vertical career experience timeline: `WorkPage.tsx`, `components/`, `config/experience.config.ts`)
-  - Shared modules → `src/sites/shared/` (`mountSite.tsx` standardized React root bootstrap, `FloatingHeader.tsx` shared floating header primitives, `PlaceholderPage.tsx` reusable WIP page)
+  - Shared modules → `src/sites/shared/` (`mountSite.tsx` standardized React root bootstrap, `FloatingHeader.tsx` shared floating header primitives)
 
 ### Multi-Page HTML & Sub-Site Runbook
 Vite is configured as a multi-page app (`appType: 'mpa'`, `rollupOptions.input`, and `cleanDirectoryIndexPlugin()` in `vite.config.ts`) so both clean extensionless subpaths (e.g. `/gardenleave`, preserving query strings like `?view=list` or `?view=map`) and trailing-slash routes resolve to `<subpath>/index.html` in `vite dev`, `vite preview`, and Cloudflare Pages (while `/gardenleave/schedule` and `/gardenleave/schedule/` 301-redirect to `/gardenleave/`):

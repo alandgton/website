@@ -85,8 +85,6 @@ export const CANDY_CAT_CONFIG: HomeCatConfig = {
   },
 };
 
-export const HOME_CAT_CONFIG: HomeCatConfig = CANDY_CAT_CONFIG;
-
 /**
  * Declarative configuration for Gilbert (bicolor slate-grey & snowy-white shorthair cat on /home/).
  */

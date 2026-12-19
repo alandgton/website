@@ -23,6 +23,8 @@ export interface CatSceneOptions {
 const DEFAULT_YAW = 0.14;
 const DEFAULT_PITCH = 0.20;
 const LOOK_TARGET = new THREE.Vector3(0, 0.61, 0.04);
+const PAT_GLOW_OFFSET = new THREE.Vector3(0, 0.12, 0.2);
+const STROKE_GLOW_OFFSET = new THREE.Vector3(0, 0.14, 0.26);
 
 function damp(current: number, target: number, lambda: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
@@ -46,6 +48,7 @@ export class CatScene {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly rig: CatRig;
   private readonly feedback: PetFeedbackSystem;
+  private readonly keyLight: THREE.DirectionalLight;
   private readonly touchGlowLight: THREE.PointLight;
 
   private readonly raycaster = new THREE.Raycaster();
@@ -202,6 +205,7 @@ export class CatScene {
     keyLight.shadow.camera.bottom = -1.2;
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.normalBias = 0.028;
+    this.keyLight = keyLight;
     this.scene.add(keyLight);
 
     // Soft daylight skylight rim tracing the volumetric fur silhouette & keeping dorsal/aerial colors true
@@ -270,7 +274,7 @@ export class CatScene {
     this.strokeLeanX = (Math.random() - 0.5) * 0.45;
     this.strokeLeanY = 0.35;
     this.lastHitWorld.set(0, 1.38, 0.2);
-    this.touchGlowLight.position.copy(this.lastHitWorld).add(new THREE.Vector3(0, 0.12, 0.2));
+    this.touchGlowLight.position.copy(this.lastHitWorld).add(PAT_GLOW_OFFSET);
     this.feedback.emitAt(this.lastHitWorld, true);
     this.feedback.emitAt(this.lastHitWorld, false);
     this.emitStatusIfChanged();
@@ -730,7 +734,7 @@ export class CatScene {
     this.glowIntensity = damp(this.glowIntensity, targetGlow, 9.0, dt);
     this.touchGlowLight.intensity = this.glowIntensity;
     if (this.glowIntensity > 0.01) {
-      this.scratchVec.copy(this.lastHitWorld).add(new THREE.Vector3(0, 0.14, 0.26));
+      this.scratchVec.copy(this.lastHitWorld).add(STROKE_GLOW_OFFSET);
       this.touchGlowLight.position.lerp(this.scratchVec, 1 - Math.exp(-14 * dt));
     }
 
@@ -758,6 +762,7 @@ export class CatScene {
 
     this.rig.dispose();
     this.feedback.dispose();
+    this.keyLight.dispose();
     this.envRenderTarget.dispose();
     this.renderer.dispose();
     if (canvas.parentElement === this.container) {

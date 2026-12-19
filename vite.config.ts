@@ -60,7 +60,7 @@ export default defineConfig({
   plugins: [cleanDirectoryIndexPlugin(), react()],
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,
     rollupOptions: {
       input: {
         landing: resolve(rootDir, 'index.html'),
