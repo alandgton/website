@@ -7,6 +7,7 @@ import {
   Grid,
   Layers,
   Palmtree,
+  Trophy,
 } from 'lucide-react';
 import {
   FLOATING_ISLAND_BASE_CLASS,
@@ -256,7 +257,7 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
               aria-haspopup="listbox"
             >
               <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden min-[350px]:inline sm:inline">Granularity</span>
+              <span className="hidden min-[420px]:inline sm:inline">Granularity</span>
               <ChevronDown
                 className={`h-3 w-3 text-slate-400 shrink-0 transition-transform ${
                   isGranularityOpen ? 'rotate-180 text-sky-300' : ''
@@ -325,6 +326,16 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
             <Calendar className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
             <span>Schedule</span>
           </button>
+
+          {/* Tier List Sub-Page Link */}
+          <a
+            href="/gardenleave/tierlist/"
+            title="View Garden Leave Tier List"
+            className="shrink-0 flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition"
+          >
+            <Trophy className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+            <span>Tiers</span>
+          </a>
 
           {/* Desktop Grid Toggle */}
           {renderGridToggleButton('hidden sm:flex')}

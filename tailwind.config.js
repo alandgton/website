@@ -5,6 +5,8 @@ export default {
     './home/index.html',
     './work/index.html',
     './gardenleave/index.html',
+    './gardenleave/tierlist/index.html',
+    './tiers/index.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {

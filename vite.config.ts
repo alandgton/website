@@ -49,10 +49,12 @@ function cleanDirectoryIndexPlugin(): Plugin {
 
 /**
  * Multi-page build: each HTML entry maps to a URL subpath on Cloudflare Pages.
- *   index.html             -> /
- *   home/index.html        -> /home/
- *   work/index.html        -> /work/
- *   gardenleave/index.html -> /gardenleave/
+ *   index.html                      -> /
+ *   home/index.html                 -> /home/
+ *   work/index.html                 -> /work/
+ *   gardenleave/index.html          -> /gardenleave/
+ *   gardenleave/tierlist/index.html -> /gardenleave/tierlist/
+ *   tiers/index.html                -> /tiers/
  */
 export default defineConfig({
   appType: 'mpa',
@@ -67,6 +69,8 @@ export default defineConfig({
         home: resolve(rootDir, 'home/index.html'),
         work: resolve(rootDir, 'work/index.html'),
         gardenleave: resolve(rootDir, 'gardenleave/index.html'),
+        gardenleaveTierlist: resolve(rootDir, 'gardenleave/tierlist/index.html'),
+        tiers: resolve(rootDir, 'tiers/index.html'),
       },
     },
   },

@@ -1,0 +1,158 @@
+import React from 'react';
+import {
+  DISTRIBUTION_LIST,
+  DISTRIBUTION_META,
+  MAX_TIER_COUNT,
+  MIN_TIER_COUNT,
+} from './tierDistributions';
+import { DistributionId, TierBucket, TierConfig } from './types';
+
+interface QuotaStripProps {
+  buckets: readonly TierBucket[];
+  total: number;
+}
+
+/**
+ * Compact proportional tier bar + live per-tier quota counts & percentages.
+ */
+export const QuotaStrip: React.FC<QuotaStripProps> = ({ buckets, total }) => {
+  return (
+    <div data-testid="quota-strip" className="space-y-1.5">
+      <div className="h-2 w-full rounded-full overflow-hidden flex gap-0.5 bg-slate-950/90 border border-slate-800/80">
+        {buckets.map((b) =>
+          b.count > 0 && total > 0 ? (
+            <div
+              key={`${b.tierIndex}-${b.defaultLabel}`}
+              style={{
+                width: `${(b.count / total) * 100}%`,
+                backgroundColor: b.style.hex,
+              }}
+              title={`${b.label}: ${b.count} (${b.percentage}%)`}
+            />
+          ) : null
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-400">
+        {buckets.map((b) => (
+          <span
+            key={`${b.tierIndex}-${b.defaultLabel}`}
+            data-testid={`quota-item-${b.defaultLabel}`}
+            className="inline-flex items-center gap-1.5 tabular-nums"
+          >
+            <span
+              className="inline-block h-2 w-2 rounded-full shrink-0"
+              style={{ backgroundColor: b.style.hex }}
+              aria-hidden="true"
+            />
+            <span className="text-slate-200 font-semibold">{b.label}:</span>
+            <span>
+              {b.count} ({b.percentage}%)
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+interface DistributionControlsProps {
+  config: TierConfig;
+  onChange: (next: TierConfig) => void;
+  extraActions?: React.ReactNode;
+}
+
+export const DistributionControls: React.FC<DistributionControlsProps> = ({
+  config,
+  onChange,
+  extraActions,
+}) => {
+  const activeMeta = DISTRIBUTION_META[config.distribution];
+  const paramMeta = activeMeta.param;
+
+  const handleSelectDist = (distId: DistributionId) => {
+    onChange({ ...config, distribution: distId });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {/* Distribution selector buttons */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-slate-400 mr-0.5">Curve</span>
+          {DISTRIBUTION_LIST.map((dist) => {
+            const active = config.distribution === dist.id;
+            return (
+              <button
+                key={dist.id}
+                type="button"
+                aria-pressed={active}
+                title={dist.description}
+                onClick={() => handleSelectDist(dist.id)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                    : 'bg-slate-950/70 text-slate-400 border border-slate-800 hover:text-slate-200 hover:bg-slate-800/80'
+                }`}
+              >
+                {dist.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tier Count K, Spread/Steepness param, and optional actions */}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <label className="inline-flex items-center gap-1.5 text-slate-400">
+            <span>Tiers</span>
+            <select
+              aria-label="Number of tiers"
+              value={config.tierCount}
+              onChange={(e) =>
+                onChange({
+                  ...config,
+                  tierCount: Number(e.target.value),
+                })
+              }
+              className="rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
+            >
+              {Array.from(
+                { length: MAX_TIER_COUNT - MIN_TIER_COUNT + 1 },
+                (_, idx) => MIN_TIER_COUNT + idx
+              ).map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {paramMeta && (
+            <label className="inline-flex items-center gap-1.5 text-slate-400">
+              <span>{paramMeta.label}</span>
+              <input
+                type="range"
+                aria-label={paramMeta.label}
+                min={paramMeta.min}
+                max={paramMeta.max}
+                step={paramMeta.step}
+                value={config[paramMeta.key]}
+                onChange={(e) =>
+                  onChange({
+                    ...config,
+                    [paramMeta.key]: Number(e.target.value),
+                  })
+                }
+                className="w-20 sm:w-24 accent-sky-400"
+              />
+              <span className="font-mono text-slate-200 tabular-nums w-8 text-right">
+                {config[paramMeta.key].toFixed(paramMeta.key === 'pyramidRatio' ? 2 : 1)}
+              </span>
+            </label>
+          )}
+
+          {extraActions}
+        </div>
+      </div>
+    </div>
+  );
+};
