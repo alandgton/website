@@ -46,7 +46,8 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
     id: 'normal',
     label: 'Bell Curve',
     shortLabel: 'Normal',
-    description: 'Gaussian distribution: rare top and bottom tiers, fuller middle.',
+    description:
+      'Clusters most items in the middle tiers while keeping the top and bottom tiers rare.',
     param: {
       key: 'spreadZ',
       label: 'Spread z',
@@ -60,13 +61,15 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
     id: 'uniform',
     label: 'Uniform',
     shortLabel: 'Uniform',
-    description: 'Equal quantiles: splits ranked items evenly across every tier.',
+    description:
+      'Splits the ranked list evenly so every tier holds roughly the same number of items.',
   },
   pyramid: {
     id: 'pyramid',
     label: 'Pyramid',
     shortLabel: 'Pyramid',
-    description: 'Top-exclusive exponential curve: scarce S-tier, wider lower tiers.',
+    description:
+      'Keeps the top tier ultra-exclusive while widening each lower tier exponentially.',
     param: {
       key: 'pyramidRatio',
       label: 'Steepness r',
@@ -80,13 +83,15 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
     id: 'generous',
     label: 'Generous',
     shortLabel: 'Generous',
-    description: 'Left-skewed curve peaking in A/B with a small bottom tail.',
+    description:
+      'Skews upward into A and B tiers with only a small tail at the bottom.',
   },
   harsh: {
     id: 'harsh',
     label: 'Harsh',
     shortLabel: 'Harsh',
-    description: 'Right-skewed critical curve concentrating items in C/D.',
+    description:
+      'Skews downward into C and D tiers, making S and A tiers hard to earn.',
   },
 };
 

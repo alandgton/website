@@ -59,12 +59,14 @@ interface DistributionControlsProps {
   config: TierConfig;
   onChange: (next: TierConfig) => void;
   extraActions?: React.ReactNode;
+  showCurveGuide?: boolean;
 }
 
 export const DistributionControls: React.FC<DistributionControlsProps> = ({
   config,
   onChange,
   extraActions,
+  showCurveGuide = false,
 }) => {
   const activeMeta = DISTRIBUTION_META[config.distribution];
   const paramMeta = activeMeta.param;
@@ -153,6 +155,35 @@ export const DistributionControls: React.FC<DistributionControlsProps> = ({
           {extraActions}
         </div>
       </div>
+
+      {showCurveGuide ? (
+        <div
+          data-testid="curve-descriptions"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1.5"
+        >
+          {DISTRIBUTION_LIST.map((dist) => {
+            const active = config.distribution === dist.id;
+            return (
+              <button
+                key={dist.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectDist(dist.id)}
+                className={`text-left rounded-xl border px-2.5 py-2 text-xs leading-snug transition ${
+                  active
+                    ? 'bg-sky-500/10 border-sky-500/30 text-slate-100'
+                    : 'bg-slate-950/50 border-slate-800/80 text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+                }`}
+              >
+                <span className="block font-semibold text-slate-200 mb-0.5">{dist.label}</span>
+                <span>{dist.description}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-400">{activeMeta.description}</p>
+      )}
     </div>
   );
 };

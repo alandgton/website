@@ -12,7 +12,6 @@ import {
 import { CityPhotoConfig, ItineraryLegConfig, LegStatus } from '../../config/types';
 import { resolveCitySync } from '../../utils/cityGeocoder';
 import { getCountryFlag } from '../../utils/countryFlags';
-import { formatNights } from '../../utils/itineraryStats';
 import { computeJourneyStatuses, getLocalTodayIso } from '../../utils/legStatus';
 import { RankedItem, TierConfig } from '../../../tiers/core/types';
 
@@ -201,7 +200,6 @@ export function resolveGardenLeaveTiers(
 
   for (const agg of cityMap.values()) {
     const dateRange = formatCompactSpan(agg.firstStart, agg.lastEnd);
-    const nightsText = formatNights(agg.totalNights, 'Day trip');
 
     if (agg.status === 'done') {
       visitedCityItems.push({
@@ -211,13 +209,11 @@ export function resolveGardenLeaveTiers(
         city: agg.name,
         country: agg.countryKey,
         date: dateRange,
-        nights: agg.totalNights,
         flag: agg.flag,
         image: agg.coverPhoto,
-        subtitle: agg.totalNights === 0 ? 'Day trip' : `${agg.totalNights}n`,
         details:
           tierConfig.cities.notes[agg.cityId] ??
-          `${nightsText} in ${agg.countryKey} (${dateRange}).`,
+          `${agg.countryKey} (${dateRange}).`,
         createdAt: Date.parse(`${agg.firstStart}T00:00:00Z`) || 0,
       });
     } else {
@@ -229,7 +225,7 @@ export function resolveGardenLeaveTiers(
         nights: agg.totalNights,
         status: agg.status,
         country: agg.countryKey,
-        subtitle: `${dateRange} · ${nightsText}`,
+        subtitle: dateRange,
       });
     }
   }
@@ -305,19 +301,14 @@ export function resolveGardenLeaveTiers(
         : '';
 
     if (cAgg.visitedCities.length > 0) {
-      const cityCountLabel = `${cAgg.visitedCities.length} ${
-        cAgg.visitedCities.length === 1 ? 'city' : 'cities'
-      }`;
       visitedCountryItems.push({
         id: cAgg.countryKey,
         sourceId: cAgg.countryKey,
         title: cAgg.countryKey,
         country: cAgg.countryKey,
         date: dateRange,
-        nights: cAgg.doneNights,
         flag: cAgg.flag,
         image: cAgg.coverPhoto,
-        subtitle: `${cityCountLabel} · ${cAgg.doneNights}n`,
         details:
           tierConfig.countries.notes[cAgg.countryKey] ??
           `${cityNames.join(', ')}${upcomingNote}`,

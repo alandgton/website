@@ -5,6 +5,7 @@ export interface ExportPngOptions {
   subtitle?: string;
   filename: string;
   buckets: readonly TierBucket[];
+  showMeta?: boolean;
 }
 
 function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
@@ -57,6 +58,7 @@ export async function exportTierBoardPng({
   subtitle,
   filename,
   buckets,
+  showMeta = true,
 }: ExportPngOptions): Promise<void> {
   const dpr = 2;
   const boardWidth = 1120;
@@ -214,18 +216,29 @@ export async function exportTierBoardPng({
         const textX = tx + thumbSize + 9;
         const textMaxW = cardWidth - (textX - cx) - 8;
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '600 12px Inter, system-ui, -apple-system, sans-serif';
-        ctx.textBaseline = 'top';
-        ctx.fillText(truncateText(ctx, entry.item.title, textMaxW), textX, cy + 14);
+        const locationParts = [entry.item.city, entry.item.country].filter(
+          (v, i, arr) => Boolean(v) && v !== entry.item.title && arr.indexOf(v) === i
+        );
+        const sub = showMeta
+          ? entry.item.subtitle || entry.item.tag || locationParts.join(', ')
+          : '';
 
-        const sub =
-          entry.item.subtitle ||
-          [entry.item.city, entry.item.country].filter(Boolean).join(', ') ||
-          `#${entry.rank}`;
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
-        ctx.fillText(truncateText(ctx, `#${entry.rank} · ${sub}`, textMaxW), textX, cy + 34);
+        if (sub) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '600 12px Inter, system-ui, -apple-system, sans-serif';
+          ctx.textBaseline = 'top';
+          ctx.fillText(truncateText(ctx, entry.item.title, textMaxW), textX, cy + 14);
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+          ctx.fillText(truncateText(ctx, sub, textMaxW), textX, cy + 34);
+        } else {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '600 12px Inter, system-ui, -apple-system, sans-serif';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(truncateText(ctx, entry.item.title, textMaxW), textX, cy + cardHeight / 2);
+          ctx.textBaseline = 'top';
+        }
       });
     }
 

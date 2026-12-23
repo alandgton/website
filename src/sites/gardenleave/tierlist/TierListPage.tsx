@@ -135,6 +135,7 @@ export const TierListPage: React.FC = () => {
         subtitle: `${computed.total} ranked · ${distLabel} curve (${activeConfig.tierCount} tiers)`,
         filename: `garden-leave-${activeCategory}-tierlist.png`,
         buckets: computed.buckets,
+        showMeta: activeCategory === 'experiences',
       });
     } finally {
       setIsExportingPng(false);
@@ -324,7 +325,11 @@ export const TierListPage: React.FC = () => {
               data-testid="curve-explorer-panel"
               className="pt-2 border-t border-slate-800/80"
             >
-              <DistributionControls config={activeConfig} onChange={handleUpdateConfig} />
+              <DistributionControls
+                config={activeConfig}
+                onChange={handleUpdateConfig}
+                showCurveGuide
+              />
             </div>
           )}
 
@@ -342,6 +347,7 @@ export const TierListPage: React.FC = () => {
         ) : viewMode === 'board' ? (
           <TierBoard
             buckets={computed.buckets}
+            showMeta={activeCategory === 'experiences'}
             onSelectItem={(entry) => setInspectedEntry(entry)}
           />
         ) : (

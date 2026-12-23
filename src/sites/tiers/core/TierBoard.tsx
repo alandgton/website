@@ -4,6 +4,7 @@ import { RankedItem, TierAssignment, TierBucket } from './types';
 interface TierBoardProps<T extends RankedItem> {
   buckets: readonly TierBucket<T>[];
   interactive?: boolean;
+  showMeta?: boolean;
   highlightItemId?: string | null;
   onMoveItem?: (fromIndex: number, toIndex: number) => void;
   onSelectItem?: (assignment: TierAssignment<T>) => void;
@@ -13,6 +14,7 @@ interface TierBoardProps<T extends RankedItem> {
 export function TierBoard<T extends RankedItem>({
   buckets,
   interactive = false,
+  showMeta = true,
   highlightItemId = null,
   onMoveItem,
   onSelectItem,
@@ -54,17 +56,19 @@ export function TierBoard<T extends RankedItem>({
               bucket.items.map((entry) => {
                 const { item, rank, index } = entry;
                 const isNew = highlightItemId === item.id;
-                const metaLabel =
-                  item.subtitle ||
-                  (item.nights !== undefined
-                    ? `${item.nights}n`
-                    : item.tag || item.city || item.country || '');
+                const locationParts = [item.city, item.country].filter(
+                  (v, i, arr) => Boolean(v) && v !== item.title && arr.indexOf(v) === i
+                );
+                const metaLabel = showMeta
+                  ? item.subtitle || item.tag || locationParts.join(', ')
+                  : '';
 
                 return (
                   <div
                     key={item.id}
                     data-testid="tier-board-card"
                     data-item-id={item.id}
+                    data-rank={rank}
                     data-tier={bucket.label}
                     onClick={onSelectItem ? () => onSelectItem(entry) : undefined}
                     role={onSelectItem ? 'button' : undefined}
@@ -103,9 +107,6 @@ export function TierBoard<T extends RankedItem>({
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0">
-                          #{rank}
-                        </span>
                         <span className="font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-[190px]">
                           {item.title}
                         </span>

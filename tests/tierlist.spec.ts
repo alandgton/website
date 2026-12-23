@@ -39,6 +39,11 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
       expectedPools.cities.rankedItems.length
     );
 
+    // Cities Tier Board pills omit #rank numbering and nights spent
+    const firstCityCard = page.getByTestId('tier-board-card').first();
+    await expect(firstCityCard).not.toContainText(/#\d+/);
+    await expect(firstCityCard).not.toContainText(/\b\d+n\b|\bnight/i);
+
     // Upcoming bench dynamically matches future Booked/TBD cities
     if (expectedPools.cities.upcomingItems.length > 0) {
       await expect(page.getByTestId('upcoming-bench')).toBeVisible();
@@ -60,11 +65,16 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
       expectedPools.cities.rankedItems.length
     );
 
-    // Explore Curves popover lets visitors preview Pyramid / Uniform and reset to default
+    // Explore Curves panel shows one-sentence descriptions for all 5 curves and resets to default
     await page.getByRole('button', { name: 'Explore Curves' }).click();
     const curvePanel = page.getByTestId('curve-explorer-panel');
     await expect(curvePanel).toBeVisible();
-    await curvePanel.getByRole('button', { name: 'Uniform', exact: true }).click();
+    const curveDescriptions = curvePanel.getByTestId('curve-descriptions');
+    await expect(curveDescriptions).toBeVisible();
+    for (const label of ['Bell Curve', 'Uniform', 'Pyramid', 'Generous', 'Harsh']) {
+      await expect(curveDescriptions).toContainText(label);
+    }
+    await curvePanel.getByRole('button', { name: 'Uniform', exact: true }).first().click();
     await expect(page.getByText('Previewing custom curve')).toBeVisible();
     await page.getByRole('button', { name: 'Reset to Default' }).click();
     await expect(page.getByText('Previewing custom curve')).toHaveCount(0);
@@ -75,6 +85,11 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await expect(page.getByTestId('tier-board-card')).toHaveCount(
       expectedPools.countries.rankedItems.length
     );
+
+    // Countries Tier Board pills omit #rank numbering and city-count text
+    const firstCountryCard = page.getByTestId('tier-board-card').first();
+    await expect(firstCountryCard).not.toContainText(/#\d+/);
+    await expect(firstCountryCard).not.toContainText(/\bcit(y|ies)\b/i);
 
     await page.getByRole('tab', { name: /Experiences/ }).click();
     await expect(page.getByTestId('tier-board-card')).toHaveCount(

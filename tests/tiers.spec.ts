@@ -206,7 +206,8 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Desktop (1280x800)', (
     await expect(page.getByTestId('tier-board-card')).toHaveCount(total);
 
     const firstBoardCard = page.getByTestId('tier-board-card').first();
-    await expect(firstBoardCard).toContainText('#1');
+    await expect(firstBoardCard).toHaveAttribute('data-rank', '1');
+    await expect(firstBoardCard).not.toContainText('#1');
     await expect(firstBoardCard).toContainText(afterDrag[0]);
 
     // Toggle back to Live List preserves ordering
