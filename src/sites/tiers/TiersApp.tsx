@@ -218,34 +218,26 @@ export const TiersApp: React.FC = () => {
 
   const handleDeleteItem = useCallback(
     (itemId: string) => {
-      let removed: RankedItem | null = null;
-      let removedIdx = -1;
-      setItems((prev) => {
-        const idx = prev.findIndex((item) => item.id === itemId);
-        if (idx === -1) return prev;
-        removed = prev[idx];
-        removedIdx = idx;
-        return prev.filter((item) => item.id !== itemId);
-      });
+      const restoreIdx = items.findIndex((item) => item.id === itemId);
+      if (restoreIdx === -1) return;
+      const snapshot = items[restoreIdx];
+
+      setItems((prev) => prev.filter((item) => item.id !== itemId));
       setHighlightItemId(null);
-      if (removed && removedIdx >= 0) {
-        const snapshot = removed as RankedItem;
-        const restoreIdx = removedIdx;
-        showToast(`Removed "${snapshot.title}"`, {
-          label: 'Undo',
-          onClick: () => {
-            setItems((prev) => {
-              if (prev.some((i) => i.id === snapshot.id)) return prev;
-              const next = [...prev];
-              next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
-              return next;
-            });
-            dismissToast();
-          },
-        });
-      }
+      showToast(`Removed "${snapshot.title}"`, {
+        label: 'Undo',
+        onClick: () => {
+          setItems((prev) => {
+            if (prev.some((i) => i.id === snapshot.id)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
+            return next;
+          });
+          dismissToast();
+        },
+      });
     },
-    [dismissToast, showToast]
+    [dismissToast, items, showToast]
   );
 
   const handleResetSession = async () => {

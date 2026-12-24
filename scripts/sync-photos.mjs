@@ -176,9 +176,21 @@ function getImageDimensions(filePath) {
 
 /**
  * Converts a raw image file to an optimized, EXIF-stripped WebP at `destWebpPath`.
+ * Returns `false` if skipped (e.g. HEIC/TIFF on non-macOS without `sips`).
  */
 function convertRawToWebp(srcPath, destWebpPath) {
   fs.mkdirSync(path.dirname(destWebpPath), { recursive: true });
+  const ext = path.extname(srcPath).toLowerCase();
+
+  const runTool = (bin, args) => {
+    try {
+      execFileSync(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (err) {
+      const stderr = err && err.stderr ? String(err.stderr).trim() : '';
+      const detail = stderr ? `: ${stderr}` : '';
+      throw new Error(`${path.basename(bin)} failed for ${path.basename(srcPath)}${detail}`);
+    }
+  };
 
   // Use macOS `sips` first to decode any format (including Apple .HEIC) and normalize
   // orientation + max dimension into a temporary PNG, then `cwebp` for WebP encoding & EXIF stripping.
@@ -188,17 +200,26 @@ function convertRawToWebp(srcPath, destWebpPath) {
       `gardenleave_photo_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2)}.png`
     );
     try {
-      execFileSync(
-        SIPS_BIN,
-        ['-Z', String(MAX_DIMENSION_PX), '-s', 'format', 'png', srcPath, '--out', tmpFile],
-        { stdio: 'ignore' }
-      );
-      execFileSync(
-        CWEBP_BIN,
-        ['-q', String(WEBP_QUALITY), '-metadata', 'none', tmpFile, '-o', destWebpPath],
-        { stdio: 'ignore' }
-      );
-      return;
+      runTool(SIPS_BIN, [
+        '-Z',
+        String(MAX_DIMENSION_PX),
+        '-s',
+        'format',
+        'png',
+        srcPath,
+        '--out',
+        tmpFile,
+      ]);
+      runTool(CWEBP_BIN, [
+        '-q',
+        String(WEBP_QUALITY),
+        '-metadata',
+        'none',
+        tmpFile,
+        '-o',
+        destWebpPath,
+      ]);
+      return true;
     } finally {
       if (fs.existsSync(tmpFile)) {
         fs.unlinkSync(tmpFile);
@@ -207,23 +228,24 @@ function convertRawToWebp(srcPath, destWebpPath) {
   }
 
   if (CWEBP_BIN) {
-    execFileSync(
-      CWEBP_BIN,
-      [
-        '-q',
-        String(WEBP_QUALITY),
-        '-metadata',
-        'none',
-        '-resize',
-        String(MAX_DIMENSION_PX),
-        '0',
-        srcPath,
-        '-o',
-        destWebpPath,
-      ],
-      { stdio: 'ignore' }
-    );
-    return;
+    if (ext === '.heic' || ext === '.heif' || ext === '.tif' || ext === '.tiff') {
+      console.warn(
+        `[photos:sync] Skipping ${path.basename(srcPath)} (${ext} requires macOS sips).`
+      );
+      return false;
+    }
+    const { width, height } = getImageDimensions(srcPath);
+    const args = ['-q', String(WEBP_QUALITY), '-metadata', 'none'];
+    if (width > MAX_DIMENSION_PX || height > MAX_DIMENSION_PX) {
+      if (width >= height) {
+        args.push('-resize', String(MAX_DIMENSION_PX), '0');
+      } else {
+        args.push('-resize', '0', String(MAX_DIMENSION_PX));
+      }
+    }
+    args.push(srcPath, '-o', destWebpPath);
+    runTool(CWEBP_BIN, args);
+    return true;
   }
 
   throw new Error(
@@ -316,13 +338,19 @@ function main() {
 
     const cityPhotos = [];
     const expectedWebpFiles = new Set();
+    const usedSlugs = new Set();
 
     for (const rawFile of rawFiles) {
       const srcPath = path.join(cityRawDir, rawFile);
-      const { slug, caption: derivedCaption } = parseFilenameMetadata(rawFile);
-      const outWebpName = `${slug}.webp`;
-      expectedWebpFiles.add(outWebpName);
+      const { slug: baseSlug, caption: derivedCaption } = parseFilenameMetadata(rawFile);
+      let slug = baseSlug;
+      let suffix = 2;
+      while (usedSlugs.has(slug)) {
+        slug = `${baseSlug}-${suffix++}`;
+      }
+      usedSlugs.add(slug);
 
+      const outWebpName = `${slug}.webp`;
       const destWebpPath = path.join(cityPublicDir, outWebpName);
       const srcStat = fs.statSync(srcPath);
       const destExists = fs.existsSync(destWebpPath);
@@ -332,17 +360,18 @@ function main() {
       if (isUpToDate) {
         cachedCount++;
       } else {
-        convertRawToWebp(srcPath, destWebpPath);
+        const converted = convertRawToWebp(srcPath, destWebpPath);
+        if (!converted) continue;
         convertedCount++;
       }
+      expectedWebpFiles.add(outWebpName);
 
       const { width, height } = getImageDimensions(destWebpPath);
 
       // Lookup optional metadata from captions.json by exact filename or slug
-      const metaOverride = captionsJson[rawFile] || captionsJson[slug] || {};
+      const metaOverride = captionsJson[rawFile] || captionsJson[baseSlug] || captionsJson[slug] || {};
       const customCaption =
         typeof metaOverride === 'string' ? metaOverride : metaOverride.caption;
-      const customDate = typeof metaOverride === 'object' ? metaOverride.date : undefined;
 
       const finalCaption = customCaption !== undefined ? customCaption : derivedCaption;
 
@@ -354,9 +383,6 @@ function main() {
       };
       if (finalCaption) {
         photoEntry.caption = finalCaption;
-      }
-      if (customDate) {
-        photoEntry.date = customDate;
       }
 
       cityPhotos.push(photoEntry);
@@ -371,7 +397,18 @@ function main() {
       }
     }
 
-    manifestMap[cityId] = cityPhotos;
+    if (cityPhotos.length > 0) {
+      manifestMap[cityId] = cityPhotos;
+    }
+  }
+
+  // Clean orphaned city folders under public/gardenleave/photos/ when syncing from raw dirs
+  if (fs.existsSync(PUBLIC_PHOTOS_DIR)) {
+    for (const entry of fs.readdirSync(PUBLIC_PHOTOS_DIR, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('.') && !manifestMap[entry.name]) {
+        fs.rmSync(path.join(PUBLIC_PHOTOS_DIR, entry.name), { recursive: true, force: true });
+      }
+    }
   }
 
   writeManifestFile(manifestMap);

@@ -374,45 +374,37 @@ export const TierListPage: React.FC = () => {
   const handleDeleteItem = useCallback(
     (itemId: string) => {
       const targetCategory = activeCategory;
-      let removed: RankedItem | null = null;
-      let removedIdx = -1;
-      setDraftStore((prev) => {
-        const list = prev[targetCategory].items;
-        const idx = list.findIndex((item) => item.id === itemId);
-        if (idx === -1) return prev;
-        removed = list[idx];
-        removedIdx = idx;
-        return {
-          ...prev,
-          [targetCategory]: {
-            ...prev[targetCategory],
-            items: list.filter((item) => item.id !== itemId),
-          },
-        };
-      });
+      const currentList = draftStore[targetCategory].items;
+      const restoreIdx = currentList.findIndex((item) => item.id === itemId);
+      if (restoreIdx === -1) return;
+      const snapshot = currentList[restoreIdx];
+
+      setDraftStore((prev) => ({
+        ...prev,
+        [targetCategory]: {
+          ...prev[targetCategory],
+          items: prev[targetCategory].items.filter((item) => item.id !== itemId),
+        },
+      }));
       setHighlightItemId(null);
-      if (removed && removedIdx >= 0) {
-        const snapshot = removed as RankedItem;
-        const restoreIdx = removedIdx;
-        showToast(`Removed "${snapshot.title}" (unsaved)`, {
-          label: 'Undo',
-          onClick: () => {
-            setDraftStore((prev) => {
-              const list = prev[targetCategory].items;
-              if (list.some((i) => i.id === snapshot.id)) return prev;
-              const next = [...list];
-              next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
-              return {
-                ...prev,
-                [targetCategory]: { ...prev[targetCategory], items: next },
-              };
-            });
-            dismissToast();
-          },
-        });
-      }
+      showToast(`Removed "${snapshot.title}" (unsaved)`, {
+        label: 'Undo',
+        onClick: () => {
+          setDraftStore((prev) => {
+            const list = prev[targetCategory].items;
+            if (list.some((i) => i.id === snapshot.id)) return prev;
+            const next = [...list];
+            next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
+            return {
+              ...prev,
+              [targetCategory]: { ...prev[targetCategory], items: next },
+            };
+          });
+          dismissToast();
+        },
+      });
     },
-    [activeCategory, dismissToast, showToast]
+    [activeCategory, dismissToast, draftStore, showToast]
   );
 
   const handleDiscardCategory = () => {

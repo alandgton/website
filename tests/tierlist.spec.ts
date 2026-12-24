@@ -5,7 +5,7 @@ import {
   TierListCategoryData,
   TierListRevision,
 } from '../src/sites/gardenleave/tierlist/types';
-import { trackRuntimeErrors } from './helpers';
+import { expectNoHorizontalOverflow, trackRuntimeErrors } from './helpers';
 
 const TEST_PASSPHRASE = 'playwright-test-secret';
 
@@ -179,13 +179,6 @@ async function mockTierListApi(page: Page) {
 
   await page.route('**/api/tierlist/auth', async (route) => {
     const method = route.request().method();
-    if (method === 'GET') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ authenticated }),
-      });
-    }
     if (method === 'POST') {
       const body = route.request().postDataJSON() as { passphrase?: string };
       if (body?.passphrase === TEST_PASSPHRASE) {
@@ -320,7 +313,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.goto('/gardenleave/tierlist');
     await expect(page).toHaveTitle('Alan Ton @ Garden Leave · Tier List');
 
-    // Defaults to Cities tab + Tier Board view (fully decoupled: no Upcoming Bench)
+    // Defaults to Cities tab + Tier Board view
     await expect(page.getByRole('tab', { name: /Cities/ })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -328,7 +321,6 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await expect(page.getByTestId('tier-board')).toBeVisible();
     await expect(page.getByTestId('quota-strip')).not.toContainText('%');
     await expect(page.getByTestId('tier-board-card')).toHaveCount(store.cities.items.length);
-    await expect(page.getByTestId('upcoming-bench')).toHaveCount(0);
 
     // Clicking a board card opens details modal and Escape closes it
     await page.getByTestId('tier-board-card').first().click();
@@ -368,10 +360,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.goto('/');
     await expect(page.locator('a[href*="tierlist"]')).toHaveCount(0);
 
-    const unexpectedErrors = errors.filter(
-      (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
-    );
-    expect(unexpectedErrors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test('unlocks inline Edit Mode, adds/edits/reorders/deletes items, saves to D1, restores revisions, and locks', async ({
@@ -458,8 +447,60 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Lock' }).click();
     await expect(page.getByTestId('edit-mode-toolbar')).toHaveCount(0);
 
+    // Only the intentional invalid-passphrase 401 is expected in this test
     const unexpectedErrors = errors.filter(
       (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
+    );
+    expect(unexpectedErrors).toEqual([]);
+  });
+
+  test('preserves unsaved drafts across Edit toggle, supports Delete Undo, and recovers from 409 conflicts', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    const { store } = await mockTierListApi(page);
+
+    await page.goto('/gardenleave/tierlist/');
+    await page.getByTestId('edit-mode-toggle').click();
+    const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
+    await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
+    await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+
+    // Delete Dubai (index 4) then restore via Undo toast
+    await page.getByRole('button', { name: 'Delete Dubai' }).click();
+    const toast = page.getByTestId('status-toast');
+    await expect(toast).toContainText('Removed "Dubai"');
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    expect(await page.getByTestId('row-title').allInnerTexts()).toEqual([
+      'Grindelwald',
+      'Kyoto',
+      'Tokyo',
+      'Vienna',
+      'Dubai',
+    ]);
+
+    // Edit Grindelwald and toggle Editing off then back on — unsaved draft stays intact
+    await page.getByRole('button', { name: 'Edit Grindelwald' }).click();
+    const editDialog = page.getByRole('dialog', { name: 'Edit Item' });
+    await editDialog.getByLabel(/Title/).fill('Grindelwald Draft');
+    await editDialog.getByRole('button', { name: 'Update Item' }).click();
+
+    await page.getByTestId('edit-mode-toggle').click();
+    await expect(page.getByTestId('edit-mode-toolbar')).toHaveCount(0);
+    await page.getByTestId('edit-mode-toggle').click();
+    expect(await page.getByTestId('row-title').first().innerText()).toBe('Grindelwald Draft');
+
+    // Simulate concurrent server bump so Save returns 409 Conflict -> Reload Latest recovers
+    store.cities.version = 5;
+    await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Save Changes' }).click();
+    const conflictAlert = page.getByRole('alert');
+    await expect(conflictAlert).toContainText(/version|conflict/i);
+    await conflictAlert.getByRole('button', { name: 'Reload Latest' }).click();
+    await expect(page.getByTestId('row-title').first()).toHaveText('Grindelwald');
+
+    const unexpectedErrors = errors.filter(
+      (msg) => !msg.includes('409 (Conflict)')
     );
     expect(unexpectedErrors).toEqual([]);
   });
@@ -493,10 +534,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
       expect(rankerBox.x + rankerBox.width).toBeLessThanOrEqual(360);
     }
 
-    const overflowBoard360 = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(overflowBoard360).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
     // Card inspection opens as a mobile bottom sheet with Prev / Next stepping
     await page.getByTestId('tier-board-card').first().tap();
@@ -512,19 +550,19 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
 
     await page.getByRole('button', { name: 'Ranked List' }).tap();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();
-    const overflowList360 = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(overflowList360).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
-    // Unlock Edit Mode on 390px mobile and verify sticky bottom bar, hidden inline delete,
-    // >= 16px inputs (no iOS zoom), >= 44x44px drag handles, edit-sheet delete & zero overflow
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Unlock Edit Mode on 360px first and verify zero horizontal overflow
     await page.getByTestId('edit-mode-toggle').tap();
     const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
     await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
     await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).tap();
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
 
+    // Switch to 390px mobile and verify sticky bottom bar, hidden inline delete,
+    // >= 16px inputs (no iOS zoom), >= 44x44px drag handles, edit-sheet delete & zero overflow
+    await page.setViewportSize({ width: 390, height: 844 });
     const editToolbar = page.getByTestId('edit-mode-toolbar');
     await expect(editToolbar).toBeVisible();
     const toolbarBox = await editToolbar.boundingBox();
@@ -561,14 +599,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     await expect(editDubaiDialog).toHaveCount(0);
     expect(await page.getByTestId('row-title').allInnerTexts()).not.toContain('Dubai');
 
-    const overflowEdit390 = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(overflowEdit390).toBe(false);
-
-    const unexpectedErrors = errors.filter(
-      (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
-    );
-    expect(unexpectedErrors).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
   });
 });

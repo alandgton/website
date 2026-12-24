@@ -4,57 +4,13 @@ import {
   GARDEN_LEAVE_KICKOFF,
   ITINERARY,
 } from '../src/sites/gardenleave/config/itinerary.config';
-import { trackRuntimeErrors } from './helpers';
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
-function deriveContinuousCalendarMonth() {
-  let minYm = GARDEN_LEAVE_KICKOFF.date.slice(0, 7);
-  let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
-  for (const leg of ITINERARY) {
-    const sYm = leg.startDate.slice(0, 7);
-    const eYm = leg.endDate.slice(0, 7);
-    if (sYm < minYm) minYm = sYm;
-    if (eYm > maxYm) maxYm = eYm;
-  }
-
-  const months: Array<{ ym: string; month: number; name: string }> = [];
-  let curYear = Number(minYm.slice(0, 4));
-  let curMonth = Number(minYm.slice(5, 7)) - 1;
-  const endYear = Number(maxYm.slice(0, 4));
-  const endMonth = Number(maxYm.slice(5, 7)) - 1;
-
-  while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
-    const ym = `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
-    months.push({ ym, month: curMonth, name: MONTH_NAMES[curMonth] });
-    curMonth += 1;
-    if (curMonth > 11) {
-      curMonth = 0;
-      curYear += 1;
-    }
-  }
-
-  const now = new Date();
-  const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  return (
-    months.find((m) => m.ym === currentYm) ??
-    months.find((m) => m.month === now.getMonth()) ??
-    months[0]
-  );
-}
+import {
+  deriveCurrentTripMonth,
+  deriveRepresentativeTripDateIso,
+  expectNoHorizontalOverflow,
+  expectNotTruncated,
+  trackRuntimeErrors,
+} from './helpers';
 
 test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x800)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -63,6 +19,8 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x80
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
+    const pinnedIso = deriveRepresentativeTripDateIso();
+    await page.clock.install({ time: new Date(`${pinnedIso}T12:00:00Z`) });
 
     // Extensionless /gardenleave lands directly on Schedule View
     await page.goto('/gardenleave');
@@ -107,7 +65,7 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x80
     await expect(desktopKey.getByText('Booked', { exact: true })).toBeVisible();
     await expect(desktopKey.getByText('TBD', { exact: true })).toBeVisible();
 
-    const expectedMonth = deriveContinuousCalendarMonth();
+    const expectedMonth = deriveCurrentTripMonth(pinnedIso);
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
 
     // Scroll Calendar view to top to reveal August, kickoff boundary & opening Sat 8/15 - Thu 8/20 NYC stay
@@ -264,10 +222,7 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Mobile (390x844 
       expect(titleBox.x + titleBox.width).toBeLessThan(mapBox.x);
     }
 
-    const titleTruncated = await heading.locator('span').evaluate(
-      (el) => el.scrollWidth > el.clientWidth + 1
-    );
-    expect(titleTruncated).toBe(false);
+    await expectNotTruncated(heading.locator('span'));
 
     const panel = page.getByTestId('schedule-panel');
     const mobileKey = panel.getByTestId('schedule-status-key-mobile');
@@ -281,20 +236,14 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Mobile (390x844 
     });
     const calKickoffText = panel.getByTestId('schedule-kickoff-calendar').locator('span').last();
     await expect(calKickoffText).toBeVisible();
-    const calKickoffTruncated = await calKickoffText.evaluate(
-      (el) => el.scrollWidth > el.clientWidth + 1
-    );
-    expect(calKickoffTruncated).toBe(false);
+    await expectNotTruncated(calKickoffText);
 
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     const calFinaleText = panel.getByTestId('schedule-finale-calendar').locator('span').last();
     await expect(calFinaleText).toBeVisible();
-    const calFinaleTruncated = await calFinaleText.evaluate(
-      (el) => el.scrollWidth > el.clientWidth + 1
-    );
-    expect(calFinaleTruncated).toBe(false);
+    await expectNotTruncated(calFinaleText);
 
     await panel.getByRole('tab', { name: 'List' }).tap();
     await expect(panel.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
@@ -330,10 +279,7 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Mobile (390x844 
       .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(listFinaleTruncated).toBe(false);
 
-    const hasOverflow360 = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(hasOverflow360).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
     // Tapping Map transitions cleanly to Map View on narrow mobile and Schedule returns
     await mapBtn.tap();
@@ -343,10 +289,7 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Mobile (390x844 
     await expect(panel).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    const hasOverflow390 = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(hasOverflow390).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
     expect(errors).toEqual([]);
   });

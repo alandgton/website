@@ -11,6 +11,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
 
 const ITERATIONS = 100_000;
 const KEY_LEN = 32;
@@ -26,7 +30,7 @@ function hashPassphrase(passphrase) {
 }
 
 function promptHidden(question) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (!process.stdin.isTTY) {
       const rl = readline.createInterface({ input: process.stdin });
       rl.once('line', (line) => {
@@ -38,42 +42,78 @@ function promptHidden(question) {
 
     process.stdout.write(question);
     const stdin = process.stdin;
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.setEncoding('utf8');
-
     let value = '';
-    const onData = (ch) => {
-      if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+    let finished = false;
+
+    const cleanup = () => {
+      stdin.removeListener('data', onData);
+      try {
         stdin.setRawMode(false);
-        stdin.pause();
-        stdin.removeListener('data', onData);
-        process.stdout.write('\n');
-        resolve(value);
-      } else if (ch === '\u0003') {
-        stdin.setRawMode(false);
-        process.stdout.write('\nAborted.\n');
-        process.exit(1);
-      } else if (ch === '\u007f' || ch === '\b') {
-        if (value.length > 0) value = value.slice(0, -1);
-      } else {
-        value += ch;
+      } catch {
+        // ignore if already restored
+      }
+      stdin.pause();
+    };
+
+    const onData = (rawChunk) => {
+      if (finished) return;
+      // Strip ANSI escape sequences from multi-char pastes / arrow keys
+      const chunk = String(rawChunk).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+          finished = true;
+          cleanup();
+          process.stdout.write('\n');
+          resolve(value);
+          return;
+        }
+        if (ch === '\u0003') {
+          finished = true;
+          cleanup();
+          process.stdout.write('\nAborted.\n');
+          reject(new Error('Aborted'));
+          return;
+        }
+        if (ch === '\u007f' || ch === '\b') {
+          if (value.length > 0) value = value.slice(0, -1);
+        } else {
+          value += ch;
+        }
       }
     };
-    stdin.on('data', onData);
+
+    try {
+      stdin.setRawMode(true);
+      stdin.resume();
+      stdin.setEncoding('utf8');
+      stdin.on('data', onData);
+    } catch (err) {
+      cleanup();
+      reject(err);
+    }
   });
 }
 
 async function main() {
   const writeLocal = process.argv.includes('--local');
-  const passphrase = (await promptHidden('Enter admin passphrase for Tier List Edit Mode: ')).trim();
+  let passphrase;
+  try {
+    passphrase = (await promptHidden('Enter admin passphrase for Tier List Edit Mode: ')).trim();
+  } catch {
+    process.exit(1);
+  }
   if (passphrase.length < 8) {
     console.error('Passphrase must be at least 8 characters.');
     process.exit(1);
   }
 
   if (process.stdin.isTTY) {
-    const confirm = (await promptHidden('Confirm passphrase: ')).trim();
+    let confirm;
+    try {
+      confirm = (await promptHidden('Confirm passphrase: ')).trim();
+    } catch {
+      process.exit(1);
+    }
     if (confirm !== passphrase) {
       console.error('Passphrases did not match.');
       process.exit(1);
@@ -84,15 +124,33 @@ async function main() {
   const sessionSecret = crypto.randomBytes(32).toString('hex');
 
   if (writeLocal) {
-    const devVarsPath = path.resolve(process.cwd(), '.dev.vars');
-    const content = [
-      '# Local dev secrets for wrangler pages dev (gitignored)',
-      `TIERLIST_ADMIN_PASS_HASH=${passHash}`,
-      `TIERLIST_SESSION_SECRET=${sessionSecret}`,
-      '',
-    ].join('\n');
-    fs.writeFileSync(devVarsPath, content, { mode: 0o600 });
-    console.log('Wrote gitignored .dev.vars successfully.');
+    const devVarsPath = path.join(ROOT_DIR, '.dev.vars');
+    const updates = new Map([
+      ['TIERLIST_ADMIN_PASS_HASH', passHash],
+      ['TIERLIST_SESSION_SECRET', sessionSecret],
+    ]);
+    let lines = [];
+    if (fs.existsSync(devVarsPath)) {
+      lines = fs.readFileSync(devVarsPath, 'utf8').split(/\r?\n/);
+      // Preserve unrelated existing keys while replacing tierlist secret lines
+      lines = lines.filter((line) => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return true;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx === -1) return true;
+        const key = trimmed.slice(0, eqIdx).trim();
+        return !updates.has(key);
+      });
+      while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    } else {
+      lines.push('# Local dev secrets for wrangler pages dev (gitignored)');
+    }
+    for (const [key, val] of updates.entries()) {
+      lines.push(`${key}=${val}`);
+    }
+    lines.push('');
+    fs.writeFileSync(devVarsPath, lines.join('\n'), { mode: 0o600 });
+    console.log('Updated gitignored .dev.vars successfully.');
     return;
   }
 

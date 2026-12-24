@@ -1,6 +1,40 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { HOME_PROFILE_CONFIG } from '../src/sites/home/config/home.config';
 import { trackRuntimeErrors } from './helpers';
+
+async function verifyCatPetAndOrbit(page: Page, catCard: Locator): Promise<void> {
+  const canvas = catCard.locator('canvas');
+  await expect(catCard).toHaveAttribute('data-cat-mood', 'relaxed');
+  await expect(canvas).toBeVisible();
+
+  const resetBtn = catCard.getByRole('button', { name: 'Reset camera view' });
+  await expect(resetBtn).toBeDisabled();
+
+  const canvasBox = await canvas.boundingBox();
+  expect(canvasBox).not.toBeNull();
+  const cx = canvasBox!.x + canvasBox!.width * 0.5;
+  const headY = canvasBox!.y + canvasBox!.height * 0.4;
+  await page.mouse.move(cx - 35, headY);
+  await page.mouse.down();
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(cx + 40, headY + 10, { steps: 8 });
+    await page.mouse.move(cx - 40, headY - 6, { steps: 8 });
+  }
+  await page.mouse.up();
+  await expect(catCard).toHaveAttribute('data-cat-mood', /purring|blissful/);
+
+  const orbitStartX = canvasBox!.x + 24;
+  const orbitStartY = canvasBox!.y + canvasBox!.height * 0.5;
+  await page.mouse.move(orbitStartX, orbitStartY);
+  await page.mouse.down();
+  await page.mouse.move(orbitStartX + 180, orbitStartY - 12, { steps: 10 });
+  await page.mouse.up();
+  await expect(resetBtn).toBeEnabled();
+  await expect(resetBtn).toHaveCSS('opacity', '1');
+  await resetBtn.click();
+  await expect(resetBtn).toBeDisabled();
+  await expect(resetBtn).toHaveCSS('opacity', '0');
+}
 
 test.describe('alanton.at — Landing, Home & Document Titles', () => {
   test('landing page renders NeuralMeshBackground, thumb-wheel picker, and toggles animation cleanly', async ({
@@ -17,9 +51,10 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(animBtn).toHaveAttribute('aria-pressed', 'false');
     await animBtn.click();
     await expect(animBtn).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(200);
+    await expect(animBtn).toContainText('Animation: ON');
     await animBtn.click();
     await expect(animBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(animBtn).toContainText('Animation: OFF');
 
     const homeLink = page.getByRole('link', { name: 'Home' });
     const workLink = page.getByRole('link', { name: 'Work' });
@@ -221,30 +256,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     expect(canvasBox!.width).toBeGreaterThan(300);
     expect(canvasBox!.height).toBeGreaterThan(300);
 
-    // Stroking directly across the cat's head triggers purring / blissful mood
-    const cx = canvasBox!.x + canvasBox!.width * 0.5;
-    const headY = canvasBox!.y + canvasBox!.height * 0.4;
-    await page.mouse.move(cx - 35, headY);
-    await page.mouse.down();
-    for (let i = 0; i < 3; i++) {
-      await page.mouse.move(cx + 40, headY + 10, { steps: 8 });
-      await page.mouse.move(cx - 40, headY - 6, { steps: 8 });
-    }
-    await page.mouse.up();
-    await expect(catCard).toHaveAttribute('data-cat-mood', /purring|blissful/);
-
-    // Dragging starting outside the cat orbits the camera and reveals the Reset button
-    const resetBtn = catCard.getByRole('button', { name: 'Reset camera view' });
-    const orbitStartX = canvasBox!.x + 24;
-    const orbitStartY = canvasBox!.y + canvasBox!.height * 0.5;
-    await page.mouse.move(orbitStartX, orbitStartY);
-    await page.mouse.down();
-    await page.mouse.move(orbitStartX + 180, orbitStartY - 12, { steps: 10 });
-    await page.mouse.up();
-    await expect(resetBtn).toHaveCSS('opacity', '1');
-
-    await resetBtn.click();
-    await expect(resetBtn).toHaveCSS('opacity', '0');
+    await verifyCatPetAndOrbit(page, catCard);
 
     expect(errors).toEqual([]);
   });
@@ -325,7 +337,6 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(page).toHaveURL(/\/home\/\?cat=gilbert$/);
 
     const gilbertCard = page.getByRole('region', { name: /Gilbert — Interactive Bicolor Cat/ });
-    const canvas = gilbertCard.locator('canvas');
     await expect(gilbertCard).toHaveAttribute('data-cat-id', 'gilbert');
     await expect(gilbertCard.getByRole('heading', { name: 'Gilbert' })).toBeVisible();
     await expect(gilbertCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
@@ -338,34 +349,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
       return Boolean(w.__gilbertLoadingSeen);
     });
     expect(sawGilbertLoading).toBe(true);
-    await expect(gilbertCard).toHaveAttribute('data-cat-mood', 'relaxed');
-    await expect(canvas).toBeVisible();
-
-    // Stroking Gilbert's head triggers purring / blissful mood
-    const canvasBox = await canvas.boundingBox();
-    expect(canvasBox).not.toBeNull();
-    const cx = canvasBox!.x + canvasBox!.width * 0.5;
-    const headY = canvasBox!.y + canvasBox!.height * 0.4;
-    await page.mouse.move(cx - 35, headY);
-    await page.mouse.down();
-    for (let i = 0; i < 3; i++) {
-      await page.mouse.move(cx + 40, headY + 10, { steps: 8 });
-      await page.mouse.move(cx - 40, headY - 6, { steps: 8 });
-    }
-    await page.mouse.up();
-    await expect(gilbertCard).toHaveAttribute('data-cat-mood', /purring|blissful/);
-
-    // Orbiting Gilbert reveals Reset button and Reset restores default camera angle
-    const resetBtn = gilbertCard.getByRole('button', { name: 'Reset camera view' });
-    const orbitStartX = canvasBox!.x + 24;
-    const orbitStartY = canvasBox!.y + canvasBox!.height * 0.5;
-    await page.mouse.move(orbitStartX, orbitStartY);
-    await page.mouse.down();
-    await page.mouse.move(orbitStartX + 180, orbitStartY - 12, { steps: 10 });
-    await page.mouse.up();
-    await expect(resetBtn).toHaveCSS('opacity', '1');
-    await resetBtn.click();
-    await expect(resetBtn).toHaveCSS('opacity', '0');
+    await verifyCatPetAndOrbit(page, gilbertCard);
 
     // Switching back to Candy removes ?cat query param and loads Candy again
     await candyTab.click();

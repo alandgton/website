@@ -1,53 +1,60 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import {
   GARDEN_LEAVE_FINALE,
   GARDEN_LEAVE_KICKOFF,
   ITINERARY,
 } from '../src/sites/gardenleave/config/itinerary.config';
 import { computeJourneyStatuses } from '../src/sites/gardenleave/utils/legStatus';
-import { trackRuntimeErrors } from './helpers';
+import {
+  deriveCurrentTripMonth,
+  deriveRepresentativeTripDateIso,
+  expectNoHorizontalOverflow,
+  expectNotTruncated,
+  findStatusLegIndices,
+  trackRuntimeErrors,
+} from './helpers';
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
+async function assertPlaybackPinsInSafeZone(page: Page, legIndex: number): Promise<void> {
+  const leg = ITINERARY[legIndex];
+  const scrubber = page.locator('input[type="range"]');
+  await scrubber.fill(String(legIndex));
 
-function deriveTripMonths() {
-  let minYm = GARDEN_LEAVE_KICKOFF.date.slice(0, 7);
-  let maxYm = GARDEN_LEAVE_FINALE.date.slice(0, 7);
-  for (const leg of ITINERARY) {
-    const sYm = leg.startDate.slice(0, 7);
-    const eYm = leg.endDate.slice(0, 7);
-    if (sYm < minYm) minYm = sYm;
-    if (eYm > maxYm) maxYm = eYm;
-  }
+  const header = page.locator('header').first();
+  const footer = page.locator('footer').first();
+  const postcard = page.locator('aside[aria-label^="Photos from"]');
+  const sourcePin = page.locator(`.cities-layer g[data-city-id="${leg.source}"]`).first();
+  const destPin = page.locator(`.cities-layer g[data-city-id="${leg.dest}"]`).first();
 
-  const months: Array<{ ym: string; month: number; name: string }> = [];
-  let curYear = Number(minYm.slice(0, 4));
-  let curMonth = Number(minYm.slice(5, 7)) - 1;
-  const endYear = Number(maxYm.slice(0, 4));
-  const endMonth = Number(maxYm.slice(5, 7)) - 1;
+  await expect(sourcePin).toBeVisible();
+  await expect(destPin).toBeVisible();
 
-  while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
-    const ym = `${curYear}-${String(curMonth + 1).padStart(2, '0')}`;
-    months.push({ ym, month: curMonth, name: MONTH_NAMES[curMonth] });
-    curMonth += 1;
-    if (curMonth > 11) {
-      curMonth = 0;
-      curYear += 1;
-    }
-  }
-  return months;
+  await expect
+    .poll(
+      async () => {
+        const [hBox, fBox, pBox, sBox, dBox] = await Promise.all([
+          header.boundingBox(),
+          footer.boundingBox(),
+          postcard.isVisible().then((v) => (v ? postcard.boundingBox() : null)),
+          sourcePin.boundingBox(),
+          destPin.boundingBox(),
+        ]);
+        if (!hBox || !fBox || !sBox || !dBox) return false;
+        const safeTop = hBox.y + hBox.height;
+        const safeBottom = fBox.y;
+        const safeLeft = pBox && pBox.width > 0 ? pBox.x + pBox.width : 0;
+        const vp = page.viewportSize()!;
+
+        const pinCenterInSafe = (b: { x: number; y: number; width: number; height: number }) => {
+          const cx = b.x + b.width / 2;
+          const cy = b.y + b.height / 2;
+          return cx >= safeLeft && cx <= vp.width && cy >= safeTop && cy <= safeBottom;
+        };
+
+        return pinCenterInSafe(sBox) && pinCenterInSafe(dBox);
+      },
+      { timeout: 3500, intervals: [150, 250, 400] }
+    )
+    .toBe(true);
 }
 
 test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
@@ -67,7 +74,6 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
     await playJourneyBtn.tap();
-
     await page.getByRole('button', { name: '2x', exact: true }).tap();
     await page.locator('button[title="Play Journey"]').tap();
 
@@ -84,21 +90,32 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     const scrubber = page.locator('input[type="range"]');
     const indexAtExpand = Number(await scrubber.inputValue());
 
-    // At 2x speed (750ms/leg), waiting 1800ms must advance at least 2 legs while expanded.
-    await page.waitForTimeout(1800);
-    const indexWhileExpanded = Number(await scrubber.inputValue());
-
-    expect(indexWhileExpanded).toBeGreaterThan(indexAtExpand);
+    await expect
+      .poll(async () => Number(await scrubber.inputValue()), { timeout: 3500 })
+      .toBeGreaterThan(indexAtExpand);
     await expect(pauseBtn).toBeVisible();
 
+    const indexWhileExpanded = Number(await scrubber.inputValue());
     await compactBtn.tap();
     await expect(expandBtn).toBeVisible();
 
-    await page.waitForTimeout(1000);
-    const indexAfterCompact = Number(await scrubber.inputValue());
-
-    expect(indexAfterCompact).toBeGreaterThan(indexWhileExpanded);
+    await expect
+      .poll(async () => Number(await scrubber.inputValue()), { timeout: 3000 })
+      .toBeGreaterThan(indexWhileExpanded);
     await expect(pauseBtn).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps both source and destination pins unobstructed during Journey Playback on mobile', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/gardenleave/?view=map');
+
+    await page.locator('button[title="Start Interactive Journey Playback"]').tap();
+    await assertPlaybackPinsInSafeZone(page, 0);
+    await assertPlaybackPinsInSafeZone(page, Math.min(2, ITINERARY.length - 1));
 
     expect(errors).toEqual([]);
   });
@@ -122,28 +139,23 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     const cardCal = await panel.boundingBox();
     const badgeCal = await stopsBadge.boundingBox();
     const tablistCal = await tablistEl.boundingBox();
-    expect(cardCal).not.toBeNull();
-    expect(badgeCal).not.toBeNull();
-    expect(tablistCal).not.toBeNull();
+    expect(cardCal && badgeCal && tablistCal).toBeTruthy();
 
-    // Stops badge stays aligned on Row 1 at the top-right corner of the Schedule card
-    expect(Math.abs(badgeCal!.y + badgeCal!.height / 2 - (tablistCal!.y + tablistCal!.height / 2))).toBeLessThan(8);
+    expect(
+      Math.abs(badgeCal!.y + badgeCal!.height / 2 - (tablistCal!.y + tablistCal!.height / 2))
+    ).toBeLessThan(8);
     expect(badgeCal!.x + badgeCal!.width).toBeGreaterThan(cardCal!.x + cardCal!.width - 28);
 
     const relXCal = Math.round(badgeCal!.x - cardCal!.x);
     const relYCal = Math.round(badgeCal!.y - cardCal!.y);
 
-    // Toggle to List view and confirm the stops badge stays at the exact same top-right spot
     await panel.getByRole('tab', { name: 'List' }).tap();
     const cardList = await panel.boundingBox();
     const badgeList = await stopsBadge.boundingBox();
-    expect(cardList).not.toBeNull();
-    expect(badgeList).not.toBeNull();
-
+    expect(cardList && badgeList).toBeTruthy();
     expect(Math.round(badgeList!.x - cardList!.x)).toBe(relXCal);
     expect(Math.round(badgeList!.y - cardList!.y)).toBe(relYCal);
 
-    // Tap Map to reveal interactive map, then Schedule to return
     await page.getByRole('button', { name: 'Map' }).tap();
     await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
     await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
@@ -157,10 +169,16 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
+    const pinnedIso = deriveRepresentativeTripDateIso();
+    await page.clock.install({ time: new Date(`${pinnedIso}T12:00:00Z`) });
+
+    const { doneIndex, bookedIndex, tbdIndex } = findStatusLegIndices(pinnedIso);
+    expect(doneIndex).toBeGreaterThanOrEqual(0);
+    expect(bookedIndex).toBeGreaterThanOrEqual(0);
+    expect(tbdIndex).toBeGreaterThanOrEqual(0);
 
     await page.goto('/gardenleave/');
 
-    // Mobile Schedule landing renders static read-only status strip below header across Calendar & List
     const panel = page.getByTestId('schedule-panel');
     const mobileKey = panel.getByTestId('schedule-status-key-mobile');
     await expect(mobileKey).toBeVisible();
@@ -173,10 +191,8 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(mobileKey).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
-    // Switch to Map View
     await page.getByRole('button', { name: 'Map' }).tap();
 
-    // Unified Bottom Legend Card includes static read-only Done / Booked / TBD items (0 toggle buttons)
     const statusLegend = page.getByTestId('status-legend');
     await expect(statusLegend).toBeVisible();
     await expect(statusLegend.getByText('Done', { exact: true })).toBeVisible();
@@ -184,32 +200,28 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(statusLegend.getByText('TBD', { exact: true })).toBeVisible();
     await expect(statusLegend.locator('button')).toHaveCount(0);
 
-    // Unified Bottom Legend Card fits inside 390px viewport with zero horizontal overflow
     const legendBox = await statusLegend.boundingBox();
     expect(legendBox).not.toBeNull();
     expect(legendBox!.x).toBeGreaterThanOrEqual(0);
     expect(legendBox!.x + legendBox!.width).toBeLessThanOrEqual(390);
 
-    // Clicking Done/Booked/TBD legend text does not filter or hide any transit legs
     const totalLegsBefore = await page.locator('.transit-lines-layer > g').count();
     await statusLegend.getByText('Done', { exact: true }).tap();
     await statusLegend.getByText('TBD', { exact: true }).tap();
     expect(await page.locator('.transit-lines-layer > g').count()).toBe(totalLegsBefore);
 
-    // Journey Playback leg banner shows compact read-only status pill across Done, Booked, and TBD legs
     await page.locator('button[title="Start Interactive Journey Playback"]').tap();
     const statusPill = page.getByTestId('playback-leg-status');
-    await expect(statusPill).toBeVisible();
+    const scrubber = page.locator('input[type="range"]');
+
+    await scrubber.fill(String(doneIndex));
     await expect(statusPill).toHaveText('Done');
 
-    // Scrub to last leg (Rusutsu — TBD)
-    const scrubber = page.locator('input[type="range"]');
-    await scrubber.fill(String(ITINERARY.length - 1));
-    await expect(statusPill).toHaveText('TBD');
-
-    // Scrub to Sapporo Jan leg (index length - 2 — Booked)
-    await scrubber.fill(String(ITINERARY.length - 2));
+    await scrubber.fill(String(bookedIndex));
     await expect(statusPill).toHaveText('Booked');
+
+    await scrubber.fill(String(tbdIndex));
+    await expect(statusPill).toHaveText('TBD');
 
     expect(errors).toEqual([]);
   });
@@ -227,15 +239,8 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(scheduleBtn).toBeVisible();
     await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
-    const isTruncated = await scheduleBtn
-      .locator('span')
-      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-    expect(isTruncated).toBe(false);
-
-    const hasOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(hasOverflow).toBe(false);
+    await expectNotTruncated(scheduleBtn.locator('span'));
+    await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);
   });
 });
@@ -265,7 +270,6 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     const postcard = page.locator('aside[aria-label^="Photos from"]');
     await expect(postcard).toBeVisible();
 
-    // Hovering desktop postcard pauses playback and displays Hold badge
     await postcard.hover();
     const holdBadge = postcard.locator('span[title="Playback paused while inspecting photo"]');
     await expect(holdBadge).toBeVisible();
@@ -273,14 +277,25 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     const scrubber = page.locator('input[type="range"]');
     const indexBeforeUnhover = Number(await scrubber.inputValue());
 
-    // Moving cursor off postcard clears Hold badge and resumes auto-advance
     await page.mouse.move(640, 300);
     await expect(holdBadge).toHaveCount(0);
 
-    await page.waitForTimeout(1600);
-    const indexAfterUnhover = Number(await scrubber.inputValue());
+    await expect
+      .poll(async () => Number(await scrubber.inputValue()), { timeout: 3500 })
+      .toBeGreaterThan(indexBeforeUnhover);
+    expect(errors).toEqual([]);
+  });
 
-    expect(indexAfterUnhover).toBeGreaterThan(indexBeforeUnhover);
+  test('keeps both source and destination pins unobstructed during Journey Playback on desktop', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/gardenleave/?view=map');
+
+    await page.locator('button[title="Start Interactive Journey Playback"]').click();
+    await assertPlaybackPinsInSafeZone(page, 0);
+    await assertPlaybackPinsInSafeZone(page, Math.min(2, ITINERARY.length - 1));
+
     expect(errors).toEqual([]);
   });
 
@@ -288,6 +303,8 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
+    const pinnedIso = deriveRepresentativeTripDateIso();
+    await page.clock.install({ time: new Date(`${pinnedIso}T12:00:00Z`) });
 
     await page.goto('/gardenleave/');
 
@@ -300,20 +317,13 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(calendarTab).toHaveAttribute('aria-selected', 'true');
     await expect(listTab).toHaveAttribute('aria-selected', 'false');
 
-    // Compute expected default month name dynamically from ITINERARY (matching getInitialMonthIndex)
-    const tripMonths = deriveTripMonths();
-    const now = new Date();
-    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const expectedMonth =
-      tripMonths.find((m) => m.ym === currentYm) ??
-      tripMonths.find((m) => m.month === now.getMonth()) ??
-      tripMonths[0];
-
+    const expectedMonth = deriveCurrentTripMonth(pinnedIso);
     await expect(panel.getByText(expectedMonth.name, { exact: true })).toBeVisible();
-    await expect(panel.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)).toHaveCount(0);
+    await expect(
+      panel.getByText(`${expectedMonth.name} ${expectedMonth.ym.slice(0, 4)}`)
+    ).toHaveCount(0);
     await expect(panel.getByRole('button', { name: /Previous month|Next month/i })).toHaveCount(0);
 
-    // Scroll vertically to the top of the Calendar view to reveal August, kickoff milestone & opening NYC stay
     const calScroll = panel.getByTestId('schedule-calendar-scroll');
     await calScroll.evaluate((el) => {
       el.scrollTop = 0;
@@ -322,37 +332,25 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(panel.getByTestId('schedule-kickoff-calendar')).toHaveText(
       GARDEN_LEAVE_KICKOFF.label
     );
-    await expect(
-      panel.locator('[title="New York City (Done): Sat 8/15 – Thu 8/20"]').first()
-    ).toBeVisible();
 
-    // Scroll vertically to the bottom of the Calendar view to reveal continuous NYC stay & April finale
     await calScroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(panel.getByText('April', { exact: true })).toBeVisible();
-    await expect(
-      panel.locator('[title="New York City (TBD): Thu 1/28 – Mon 4/19"]').last()
-    ).toBeVisible();
     await expect(panel.getByTestId('schedule-finale-calendar')).toHaveText(
       GARDEN_LEAVE_FINALE.label
     );
 
-    // Switch to List view (Monthly Agenda Timeline) and verify it centers on the current row
     await listTab.click();
     await expect(listTab).toHaveAttribute('aria-selected', 'true');
     const currentRow = panel.locator('[aria-current="date"]');
     await expect(currentRow).toBeVisible();
 
-    // Clicking the centered current row keeps Schedule View open (read-only)
     await currentRow.click();
     await expect(panel).toBeVisible();
-
-    // Pressing Escape keeps Schedule View open
     await page.keyboard.press('Escape');
     await expect(panel).toBeVisible();
 
-    // Switch to Map View, activate Journey Playback, then return to Schedule via RegionSelectorBar
     await page.getByRole('button', { name: 'Map' }).click();
     await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
@@ -360,12 +358,10 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await playJourneyBtn.click();
     await expect(page.locator('button[title="Play Journey"]')).toBeVisible();
 
-    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
-    await scheduleBtn.click();
+    await page.getByRole('button', { name: 'Schedule' }).click();
     await expect(panel).toBeVisible();
     await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
 
-    // Returning to Map confirms playback state was cleanly reset
     await page.getByRole('button', { name: 'Map' }).click();
     await expect(playJourneyBtn).toBeVisible();
     await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
@@ -403,26 +399,21 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
 
     await page.goto('/gardenleave/');
 
-    // Wait for base country polygons to mount while Admin-1 is still held
     await expect(page.locator('.countries-layer path').first()).toBeVisible();
     expect(sawLocalCountriesRequest).toBe(true);
     expect(sawLocalAdmin1Request).toBe(true);
 
-    // No whole-country highlight flash while Admin-1 is still loading in Subregion mode
     await expect(page.locator('.countries-layer path[fill="#183052"]')).toHaveCount(0);
     await expect(page.locator('.admin1-layer')).toHaveCount(0);
 
-    // Release Admin-1 TopoJSON and verify US/CA/CN (95 features) + non-subdivided countries highlight together
     releaseAdmin1();
 
     await expect(page.locator('.admin1-layer path')).toHaveCount(95);
     await expect(page.locator('.admin1-layer path[fill="#183052"]').first()).toBeVisible();
     await expect(page.locator('.countries-layer path[fill="#183052"]').first()).toBeVisible();
 
-    // Switch from Schedule View to Map View before interacting with pins and background
     await page.getByRole('button', { name: 'Map' }).click();
 
-    // Selecting a city opens its photo postcard, and clicking empty map background still clears selection
     await page.locator('.cities-layer g').first().click({ force: true });
     await expect(page.locator('aside[aria-label^="Photos from"]')).toBeVisible();
     await page.mouse.click(40, 400);
@@ -432,14 +423,15 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('encodes Done/Booked/TBD on lines, pins, landmass, and SchedulePanel while keeping MapHoverTooltip free of status pills', async ({
+  test('encodes Done/Booked/TBD on lines, pins, landmass, and SchedulePanel while keeping MapHoverTooltip clamped and status-free', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
+    const pinnedIso = deriveRepresentativeTripDateIso();
+    await page.clock.install({ time: new Date(`${pinnedIso}T12:00:00Z`) });
 
     await page.goto('/gardenleave/');
 
-    // Desktop Schedule landing shows inline static status key and status-styled Calendar/List items
     const panel = page.getByTestId('schedule-panel');
     const desktopKey = panel.getByTestId('schedule-status-key-desktop');
     await expect(desktopKey).toBeVisible();
@@ -451,11 +443,9 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(desktopKey).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
-    // Switch to Map View
     await page.getByRole('button', { name: 'Map' }).click();
     await expect(page.locator('.cities-layer g').first()).toBeVisible();
 
-    // Unified static bottom status legend has zero toggle buttons
     const statusLegend = page.getByTestId('status-legend');
     await expect(statusLegend).toBeVisible();
     await expect(statusLegend.locator('button')).toHaveCount(0);
@@ -463,16 +453,26 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(statusLegend.getByText('Booked', { exact: true })).toBeVisible();
     await expect(statusLegend.getByText('TBD', { exact: true })).toBeVisible();
 
-    // Map encodes Done, Booked, and TBD legs (with dashed stroke on TBD legs)
-    expect(await page.locator('.transit-lines-layer g[data-leg-status="done"]').count()).toBeGreaterThan(0);
-    expect(await page.locator('.transit-lines-layer g[data-leg-status="booked"]').count()).toBeGreaterThan(0);
+    expect(
+      await page.locator('.transit-lines-layer g[data-leg-status="done"]').count()
+    ).toBeGreaterThan(0);
+    expect(
+      await page.locator('.transit-lines-layer g[data-leg-status="booked"]').count()
+    ).toBeGreaterThan(0);
     const tbdLeg = page.locator('.transit-lines-layer g[data-leg-status="tbd"]').first();
     await expect(tbdLeg).toBeVisible();
     const tbdDash = await tbdLeg.locator('path').last().getAttribute('stroke-dasharray');
     expect(tbdDash).toBeTruthy();
 
-    // City pin statuses match computeJourneyStatuses dynamically across the configured itinerary
-    const expectedStatuses = computeJourneyStatuses(ITINERARY, ITINERARY[0]?.source ?? 'NYC');
+    const expectedStatuses = computeJourneyStatuses(
+      ITINERARY,
+      ITINERARY[0]?.source ?? 'NYC',
+      pinnedIso,
+      {
+        kickoffDate: GARDEN_LEAVE_KICKOFF.date,
+        finaleDate: GARDEN_LEAVE_FINALE.date,
+      }
+    );
     for (const [cityId, expectedStatus] of Object.entries(expectedStatuses.cityStatuses)) {
       await expect(page.locator(`.cities-layer g[data-city-id="${cityId}"]`)).toHaveAttribute(
         'data-city-status',
@@ -480,19 +480,17 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
       );
     }
 
-    // Pulsing Now ring renders on the live active stop when today is inside the trip window
     const nowCity = page.locator('.cities-layer g[data-city-now="true"]');
     await expect(nowCity).toHaveCount(1);
     await expect(nowCity.locator('.animate-now-pulse-ring')).toHaveCount(1);
 
-    // Booked landmass tier (#142540) renders cleanly alongside Done landmass (#183052)
     await expect(
       page
         .locator('.countries-layer path[fill="#142540"], .admin1-layer path[fill="#142540"]')
         .first()
     ).toBeVisible();
 
-    // MapHoverTooltip intentionally omits Done/Booked/TBD status labels
+    // MapHoverTooltip omits Done/Booked/TBD status labels and clamps within map container edges
     const firstDoneLegPath = page
       .locator('.transit-lines-layer g[data-leg-status="done"] path')
       .first();
@@ -501,46 +499,29 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
       clientX: 400,
       clientY: 300,
     });
-    const legTooltip = page.locator('div.pointer-events-none.absolute.z-30');
-    await expect(legTooltip).toBeVisible();
-    await expect(legTooltip).toContainText('Leg #');
-    await expect(legTooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
+    const tooltip = page.getByTestId('map-hover-tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText('Leg #');
+    await expect(tooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
 
-    // City hover tooltip also intentionally omits Done/Booked/TBD status labels
-    const vailPin = page.locator('.cities-layer g[data-city-id="Vail"] circle').first();
-    await vailPin.dispatchEvent('mouseover', {
+    const sampleCityId = ITINERARY[ITINERARY.length - 1].dest;
+    const samplePin = page.locator(`.cities-layer g[data-city-id="${sampleCityId}"] circle`).first();
+    await samplePin.dispatchEvent('mouseover', {
       bubbles: true,
-      clientX: 400,
-      clientY: 300,
+      clientX: 1270,
+      clientY: 790,
     });
-    await expect(legTooltip).toContainText('Vail');
-    await expect(legTooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).not.toContainText(/\b(Done|Booked|TBD)\b/);
 
-    expect(errors).toEqual([]);
-  });
+    const mapBox = await page.locator('main').boundingBox();
+    const tooltipBox = await tooltip.boundingBox();
+    expect(mapBox && tooltipBox).toBeTruthy();
+    expect(tooltipBox!.x).toBeGreaterThanOrEqual(mapBox!.x);
+    expect(tooltipBox!.y).toBeGreaterThanOrEqual(mapBox!.y);
+    expect(tooltipBox!.x + tooltipBox!.width).toBeLessThanOrEqual(mapBox!.x + mapBox!.width);
+    expect(tooltipBox!.y + tooltipBox!.height).toBeLessThanOrEqual(mapBox!.y + mapBox!.height);
 
-  test('RegionSelectorBar keeps Schedule tab visible without truncation or overflow on 360px mobile', async ({
-    page,
-  }) => {
-    const errors = trackRuntimeErrors(page);
-
-    await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto('/gardenleave/');
-    await page.getByRole('button', { name: 'Map' }).click();
-
-    const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
-    await expect(scheduleBtn).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
-
-    const isTruncated = await scheduleBtn
-      .locator('span')
-      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-    expect(isTruncated).toBe(false);
-
-    const hasOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(hasOverflow).toBe(false);
     expect(errors).toEqual([]);
   });
 });

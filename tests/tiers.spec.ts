@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { trackRuntimeErrors } from './helpers';
+import { expectNoHorizontalOverflow, trackRuntimeErrors } from './helpers';
 
 async function addItemViaModal(
   page: Page,
@@ -104,11 +104,97 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Desktop (1280x800)', (
       'Alpha',
     ]);
 
-    // Delete updates list & item count immediately
+    // Delete updates list & item count immediately, and Undo toast restores original index
     await page.getByRole('button', { name: 'Delete Delta' }).click();
     expect(await readOrderedTitles(page)).toEqual(['Beta', 'Epsilon Edited', 'Gamma', 'Alpha']);
     await expect(page.getByTestId('item-count-badge')).toHaveText('4 items');
 
+    const undoToast = page.getByTestId('status-toast');
+    await expect(undoToast).toContainText('Removed "Delta"');
+    await undoToast.getByRole('button', { name: 'Undo' }).click();
+    expect(await readOrderedTitles(page)).toEqual([
+      'Beta',
+      'Delta',
+      'Epsilon Edited',
+      'Gamma',
+      'Alpha',
+    ]);
+    await expect(page.getByTestId('item-count-badge')).toHaveText('5 items');
+
+    // Wait until the debounced IndexedDB save flushes, then reload once and verify restoration
+    const expectedTitles = ['Beta', 'Delta', 'Epsilon Edited', 'Gamma', 'Alpha'];
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            return await new Promise<string[] | null>((resolve) => {
+              const req = indexedDB.open('alanton_tiers_ephemeral_db', 1);
+              req.onerror = () => resolve(null);
+              req.onsuccess = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains('sessions')) {
+                  db.close();
+                  return resolve(null);
+                }
+                const tx = db.transaction('sessions', 'readonly');
+                const getReq = tx.objectStore('sessions').get('active_session_v1');
+                getReq.onerror = () => {
+                  db.close();
+                  resolve(null);
+                };
+                getReq.onsuccess = () => {
+                  db.close();
+                  const val = getReq.result as { items?: Array<{ title: string }> } | undefined;
+                  resolve(val?.items ? val.items.map((i) => i.title) : null);
+                };
+              };
+            });
+          }),
+        { timeout: 4000, intervals: [100, 150, 250] }
+      )
+      .toEqual(expectedTitles);
+
+    await page.reload();
+    await expect(page.getByTestId('row-title')).toHaveText(expectedTitles);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('clears image URL cleanly when editing an item in ItemFormModal', async ({ page }) => {
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/tiers/');
+
+    // Stub external image request so preview renders offline with zero network errors
+    const dataImg =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await page.route('https://example.com/kyoto.webp', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(dataImg.split(',')[1], 'base64'),
+      })
+    );
+
+    // Add item with an external URL image
+    await page.locator('header').getByRole('button', { name: 'Add Item' }).click();
+    const addDialog = page.getByRole('dialog', { name: 'Add Item' });
+    await addDialog.getByLabel(/Title/).fill('Kyoto Photo Test');
+    await addDialog
+      .getByPlaceholder('Or paste an image URL (https://…)')
+      .fill('https://example.com/kyoto.webp');
+    await addDialog.getByRole('button', { name: 'Add Item' }).click();
+    await expect(addDialog).toHaveCount(0);
+
+    await expect(page.getByTestId('ranked-list-row').first().locator('img')).toHaveCount(1);
+
+    // Edit and clear URL via Clear image button, save, and verify thumbnail disappears
+    await page.getByRole('button', { name: 'Edit Kyoto Photo Test' }).click();
+    const editDialog = page.getByRole('dialog', { name: 'Edit Item' });
+    await editDialog.getByRole('button', { name: 'Clear image' }).click();
+    await editDialog.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(editDialog).toHaveCount(0);
+
+    await expect(page.getByTestId('ranked-list-row').first().locator('img')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -243,18 +329,23 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Mobile (390x844, touch
     expect(handleBox!.height).toBeGreaterThanOrEqual(44);
 
     // Zero horizontal overflow in Live List view
-    const overflowList = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(overflowList).toBe(false);
+    await expectNoHorizontalOverflow(page);
+
+    // BulkUploadModal renders as mobile bottom sheet with >= 16px textarea (no iOS zoom)
+    await page.locator('header').getByRole('button', { name: 'Bulk Upload' }).tap();
+    const bulkDialog = page.getByRole('dialog', { name: /Bulk Upload/ });
+    await expect(bulkDialog).toBeVisible();
+    const textareaFontSize = await bulkDialog
+      .locator('textarea')
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(textareaFontSize).toBeGreaterThanOrEqual(16);
+    await bulkDialog.getByRole('button', { name: 'Close bulk upload' }).tap();
+    await expect(bulkDialog).toHaveCount(0);
 
     // Toggle to Tier Board and confirm zero horizontal overflow
     await page.getByRole('button', { name: 'Tier Board' }).tap();
     await expect(page.getByTestId('tier-board')).toBeVisible();
-    const overflowBoard = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    expect(overflowBoard).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
     expect(errors).toEqual([]);
   });
