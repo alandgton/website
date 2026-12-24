@@ -23,9 +23,17 @@ const VALID_DISTRIBUTIONS: ReadonlySet<string> = new Set<DistributionId>([
   'normal',
   'uniform',
   'pyramid',
-  'generous',
-  'harsh',
 ]);
+
+export function normalizeStoredTierConfig(config: TierConfig): TierConfig {
+  if (VALID_DISTRIBUTIONS.has(config.distribution)) {
+    return config;
+  }
+  return {
+    ...config,
+    distribution: 'normal',
+  };
+}
 
 export const SESSION_COOKIE_NAME = 'gl_tierlist_session';
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days

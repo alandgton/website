@@ -1,4 +1,4 @@
-export type DistributionId = 'normal' | 'uniform' | 'pyramid' | 'generous' | 'harsh';
+export type DistributionId = 'normal' | 'uniform' | 'pyramid';
 
 export interface RankedItem {
   id: string;

@@ -345,6 +345,8 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.getByRole('button', { name: 'Explore Curves' }).click();
     const curvePanel = page.getByTestId('curve-explorer-panel');
     await expect(curvePanel).toBeVisible();
+    await expect(curvePanel.getByRole('button', { name: 'Generous', exact: true })).toHaveCount(0);
+    await expect(curvePanel.getByRole('button', { name: 'Harsh', exact: true })).toHaveCount(0);
     await curvePanel.getByRole('button', { name: 'Uniform', exact: true }).first().click();
     await expect(page.getByText('Previewing custom curve')).toBeVisible();
     await page.getByRole('button', { name: 'Reset to Default' }).click();

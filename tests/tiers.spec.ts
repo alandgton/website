@@ -173,10 +173,12 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Desktop (1280x800)', (
     }
 
     await tierSelect.selectOption('5');
-    for (const distLabel of ['Bell Curve', 'Uniform', 'Pyramid', 'Generous', 'Harsh']) {
+    for (const distLabel of ['Bell Curve', 'Uniform', 'Pyramid']) {
       await page.getByRole('button', { name: distLabel, exact: true }).click();
       expect(await readQuotaSum(page)).toBe(total);
     }
+    await expect(page.getByRole('button', { name: 'Generous', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Harsh', exact: true })).toHaveCount(0);
 
     // Reorder #2 up to #1 via quick step button and verify rank update
     const secondTitle = initialTitles[1];

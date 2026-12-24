@@ -7,6 +7,7 @@ import {
   isAuthenticatedRequest,
   isValidCategory,
   jsonResponse,
+  normalizeStoredTierConfig,
   TierlistEnv,
   VALID_CATEGORIES,
 } from './_shared';
@@ -56,7 +57,9 @@ export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env })
           id: row.id,
           category: row.category,
           version: row.version,
-          tierConfig: JSON.parse(row.tier_config_json) as TierConfig,
+          tierConfig: normalizeStoredTierConfig(
+            JSON.parse(row.tier_config_json) as TierConfig
+          ),
           items: JSON.parse(row.items_json) as RankedItem[],
           createdAt: row.created_at,
         });

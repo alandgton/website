@@ -40,6 +40,7 @@ import {
   assignItemsToTiers,
   DISTRIBUTION_META,
   getMiddleInsertIndex,
+  normalizeDistributionId,
 } from '../../tiers/core/tierDistributions';
 import { RankedItem, TierAssignment, TierConfig } from '../../tiers/core/types';
 import {
@@ -107,6 +108,7 @@ function cloneCategoryData(data: TierListCategoryData): TierListCategoryData {
     ...data,
     tierConfig: {
       ...data.tierConfig,
+      distribution: normalizeDistributionId(data.tierConfig.distribution),
       ...(data.tierConfig.customLabels
         ? { customLabels: [...data.tierConfig.customLabels] }
         : {}),
@@ -567,7 +569,10 @@ export const TierListPage: React.FC = () => {
       ...prev,
       [activeCategory]: {
         ...prev[activeCategory],
-        tierConfig: { ...rev.tierConfig },
+        tierConfig: {
+          ...rev.tierConfig,
+          distribution: normalizeDistributionId(rev.tierConfig.distribution),
+        },
         items: rev.items.map((item) => ({ ...item })),
       },
     }));
@@ -589,7 +594,7 @@ export const TierListPage: React.FC = () => {
     if (isExportingPng || computed.total === 0) return;
     setIsExportingPng(true);
     try {
-      const distLabel = DISTRIBUTION_META[activeConfig.distribution].label;
+      const distLabel = (DISTRIBUTION_META[activeConfig.distribution] ?? DISTRIBUTION_META.normal).label;
       await exportTierBoardPng({
         title: `Garden Leave · ${activeCategoryLabel} Tier List`,
         subtitle: `${computed.total} ranked · ${distLabel} curve (${activeConfig.tierCount} tiers)`,
@@ -896,7 +901,7 @@ export const TierListPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-slate-400">
               <span className="font-mono text-slate-200 font-semibold">
-                {DISTRIBUTION_META[activeConfig.distribution].label}
+                {(DISTRIBUTION_META[activeConfig.distribution] ?? DISTRIBUTION_META.normal).label}
               </span>
               <span>·</span>
               <span className="font-mono">{activeConfig.tierCount} tiers</span>

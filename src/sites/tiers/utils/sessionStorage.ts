@@ -1,4 +1,4 @@
-import { DEFAULT_TIER_CONFIG } from '../core/tierDistributions';
+import { DEFAULT_TIER_CONFIG, normalizeDistributionId } from '../core/tierDistributions';
 import { RankedItem, TierConfig } from '../core/types';
 
 export interface PersistedTierSession {
@@ -44,6 +44,7 @@ function sanitizeSession(raw: unknown): PersistedTierSession | null {
     config: {
       ...DEFAULT_TIER_CONFIG,
       ...(obj.config ?? {}),
+      distribution: normalizeDistributionId(obj.config?.distribution),
     },
     viewMode: obj.viewMode === 'board' ? 'board' : 'list',
     updatedAt: typeof obj.updatedAt === 'number' ? obj.updatedAt : Date.now(),

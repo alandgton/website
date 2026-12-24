@@ -79,29 +79,25 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
       defaultValue: 1.75,
     },
   },
-  generous: {
-    id: 'generous',
-    label: 'Generous',
-    shortLabel: 'Generous',
-    description:
-      'Skews upward into A and B tiers with only a small tail at the bottom.',
-  },
-  harsh: {
-    id: 'harsh',
-    label: 'Harsh',
-    shortLabel: 'Harsh',
-    description:
-      'Skews downward into C and D tiers, making S and A tiers hard to earn.',
-  },
 };
 
 export const DISTRIBUTION_LIST: DistributionMeta[] = [
   DISTRIBUTION_META.normal,
   DISTRIBUTION_META.uniform,
   DISTRIBUTION_META.pyramid,
-  DISTRIBUTION_META.generous,
-  DISTRIBUTION_META.harsh,
 ];
+
+const VALID_DISTRIBUTION_IDS: ReadonlySet<string> = new Set<DistributionId>([
+  'normal',
+  'uniform',
+  'pyramid',
+]);
+
+export function normalizeDistributionId(value: unknown): DistributionId {
+  return typeof value === 'string' && VALID_DISTRIBUTION_IDS.has(value)
+    ? (value as DistributionId)
+    : DEFAULT_TIER_CONFIG.distribution;
+}
 
 const TIER_STYLE_BY_KEY: Record<string, TierStyleToken> = {
   'S+': {
@@ -247,18 +243,6 @@ export function computeDistributionWeights(
         weights.push(Math.pow(safeR, i));
         break;
       }
-      case 'generous': {
-        // Beta-like PDF peaking in upper-middle tiers (A/B) with rare bottom tail
-        const u = (i + 0.5) / count;
-        weights.push(Math.max(1e-9, Math.pow(u, 1.1) * Math.pow(1 - u, 2.6)));
-        break;
-      }
-      case 'harsh': {
-        // Mirror image of generous: peaks in lower-middle tiers (C/D), rare S/A
-        const u = 1 - (i + 0.5) / count;
-        weights.push(Math.max(1e-9, Math.pow(u, 1.1) * Math.pow(1 - u, 2.6)));
-        break;
-      }
       default: {
         weights.push(1 / count);
       }
@@ -321,7 +305,7 @@ export function assignItemsToTiers<T extends RankedItem>(
   config: Partial<TierConfig> = {}
 ): TierComputationResult<T> {
   const tierCount = clampTierCount(config.tierCount ?? DEFAULT_TIER_CONFIG.tierCount);
-  const distribution = config.distribution ?? DEFAULT_TIER_CONFIG.distribution;
+  const distribution = normalizeDistributionId(config.distribution);
   const spreadZ = config.spreadZ ?? DEFAULT_TIER_CONFIG.spreadZ;
   const pyramidRatio = config.pyramidRatio ?? DEFAULT_TIER_CONFIG.pyramidRatio;
 

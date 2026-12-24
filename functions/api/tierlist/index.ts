@@ -10,6 +10,7 @@ import {
   isAuthenticatedRequest,
   isValidCategory,
   jsonResponse,
+  normalizeStoredTierConfig,
   readBoundedJson,
   TierlistEnv,
   VALID_CATEGORIES,
@@ -47,7 +48,9 @@ export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env })
     for (const row of result.results ?? []) {
       if (!isValidCategory(row.category)) continue;
       try {
-        const tierConfig = JSON.parse(row.tier_config_json) as TierConfig;
+        const tierConfig = normalizeStoredTierConfig(
+          JSON.parse(row.tier_config_json) as TierConfig
+        );
         const items = JSON.parse(row.items_json) as RankedItem[];
         categories[row.category] = {
           category: row.category,

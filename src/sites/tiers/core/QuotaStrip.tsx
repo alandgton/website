@@ -66,7 +66,7 @@ export const DistributionControls: React.FC<DistributionControlsProps> = ({
   extraActions,
   showCurveGuide = false,
 }) => {
-  const activeMeta = DISTRIBUTION_META[config.distribution];
+  const activeMeta = DISTRIBUTION_META[config.distribution] ?? DISTRIBUTION_META.normal;
   const paramMeta = activeMeta.param;
 
   const handleSelectDist = (distId: DistributionId) => {
@@ -157,7 +157,7 @@ export const DistributionControls: React.FC<DistributionControlsProps> = ({
       {showCurveGuide ? (
         <div
           data-testid="curve-descriptions"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1.5"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-1.5"
         >
           {DISTRIBUTION_LIST.map((dist) => {
             const active = config.distribution === dist.id;
