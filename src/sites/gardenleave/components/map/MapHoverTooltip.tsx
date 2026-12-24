@@ -26,40 +26,64 @@ const MapHoverTooltipInner = forwardRef<MapHoverTooltipHandle, MapHoverTooltipPr
   ({ containerRef, cities, cityStats, cityPhotos, transitModes, homeCityId }, ref) => {
     const [hoverInfo, setHoverInfo] = useState<HoverTooltipState | null>(null);
     const tooltipRef = useRef<HTMLDivElement>(null);
+    const activeTargetKeyRef = useRef<string | null>(null);
+    const sizeCacheRef = useRef<{ cw: number; ch: number; tw: number; th: number } | null>(null);
+
+    const positionTooltip = (x: number, y: number, useCache: boolean) => {
+      const container = containerRef.current;
+      const tooltip = tooltipRef.current;
+      if (!container || !tooltip) return;
+
+      let metrics = useCache ? sizeCacheRef.current : null;
+      if (!metrics) {
+        metrics = {
+          cw: container.clientWidth,
+          ch: container.clientHeight,
+          tw: tooltip.offsetWidth,
+          th: tooltip.offsetHeight,
+        };
+        sizeCacheRef.current = metrics;
+      }
+
+      const maxLeft = Math.max(EDGE_PADDING, metrics.cw - metrics.tw - EDGE_PADDING);
+      const maxTop = Math.max(EDGE_PADDING, metrics.ch - metrics.th - EDGE_PADDING);
+      const clampedLeft = Math.min(Math.max(x + 14, EDGE_PADDING), maxLeft);
+      const clampedTop = Math.min(Math.max(y - 12, EDGE_PADDING), maxTop);
+
+      tooltip.style.left = `${clampedLeft}px`;
+      tooltip.style.top = `${clampedTop}px`;
+    };
 
     useImperativeHandle(
       ref,
       () => ({
         show: (nextState: HoverTooltipState) => {
+          const nextKey =
+            nextState.type === 'city'
+              ? `city:${nextState.cityId ?? ''}`
+              : `leg:${nextState.leg?.id ?? ''}`;
+          if (activeTargetKeyRef.current === nextKey && tooltipRef.current) {
+            positionTooltip(nextState.x, nextState.y, true);
+            return;
+          }
+          activeTargetKeyRef.current = nextKey;
+          sizeCacheRef.current = null;
           setHoverInfo(nextState);
         },
         hide: () => {
+          activeTargetKeyRef.current = null;
+          sizeCacheRef.current = null;
           setHoverInfo(null);
         },
       }),
-      []
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [containerRef]
     );
 
     useLayoutEffect(() => {
-      const container = containerRef.current;
-      const tooltip = tooltipRef.current;
-      if (!container || !tooltip || !hoverInfo) return;
-
-      const maxLeft = Math.max(
-        EDGE_PADDING,
-        container.clientWidth - tooltip.offsetWidth - EDGE_PADDING
-      );
-      const maxTop = Math.max(
-        EDGE_PADDING,
-        container.clientHeight - tooltip.offsetHeight - EDGE_PADDING
-      );
-
-      const clampedLeft = Math.min(Math.max(hoverInfo.x + 14, EDGE_PADDING), maxLeft);
-      const clampedTop = Math.min(Math.max(hoverInfo.y - 12, EDGE_PADDING), maxTop);
-
-      tooltip.style.left = `${clampedLeft}px`;
-      tooltip.style.top = `${clampedTop}px`;
-    }, [containerRef, hoverInfo]);
+      if (!hoverInfo) return;
+      positionTooltip(hoverInfo.x, hoverInfo.y, false);
+    });
 
     if (!hoverInfo) return null;
 
@@ -73,6 +97,7 @@ const MapHoverTooltipInner = forwardRef<MapHoverTooltipHandle, MapHoverTooltipPr
     return (
       <div
         ref={tooltipRef}
+        data-testid="map-hover-tooltip"
         className="pointer-events-none absolute z-30 w-max max-w-[min(20rem,calc(100%-24px))] rounded-lg border border-slate-700/80 bg-slate-900/95 px-3 py-2 text-xs text-slate-100 shadow-xl backdrop-blur-md"
       >
         {hoveredCityStats && (

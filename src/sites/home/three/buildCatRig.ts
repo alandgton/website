@@ -1,19 +1,20 @@
 import * as THREE from 'three';
-import type { CatCoatPalette, CatId } from '../config/home.config';
-import { type CatBuildProfile, getCatDefinition } from './cats';
+import type { CatCoatPalette } from '../config/home.config';
+import type { CatBuildProfile, CatCoatTextures, CatDefinition } from './cats';
 import {
-  createCatEyeTexture,
-  createContactShadowTexture,
-  createCushionFabricTexture,
-  createFurBumpTexture,
-  createFurHeightAlphaTexture,
+  clamp,
+  getSharedCatEyeTexture,
+  getSharedContactShadowTexture,
+  getSharedCushionFabricTexture,
+  getSharedFurBumpTexture,
+  getSharedFurHeightAlphaTexture,
+  smoothstep,
 } from './sharedTextures';
 
 export type PetZone = 'head' | 'chin' | 'back' | 'tail';
 
 export interface CatRig {
   root: THREE.Group;
-  catRoot: THREE.Group;
   bodyGroup: THREE.Group;
   headPivot: THREE.Group;
   leftEarPivot: THREE.Group;
@@ -33,14 +34,21 @@ export interface CatRig {
   dispose: () => void;
 }
 
+// Cache baked per-cat coat textures across tab switches so revisiting a cat is instant
+const coatTextureCache = new Map<string, CatCoatTextures>();
 
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
+function getCachedCoatTextures(
+  def: CatDefinition,
+  palette: CatCoatPalette,
+  coatW: number,
+  coatH: number,
+): CatCoatTextures {
+  const key = `${def.id}:${coatW}x${coatH}`;
+  const existing = coatTextureCache.get(key);
+  if (existing) return existing;
+  const created = def.createCoatTextures(palette, coatW, coatH);
+  coatTextureCache.set(key, created);
+  return created;
 }
 
 /**
@@ -639,6 +647,19 @@ class SmoothAnimatedTail {
   private smoothedAmp = 0.062;
   private smoothedLift = 0;
 
+  // Precomputed trig tables and cached buffer attributes (zero per-frame allocations or computeVertexNormals)
+  private readonly cosPhi: Float32Array;
+  private readonly sinPhi: Float32Array;
+  private readonly basePosAttr: THREE.BufferAttribute;
+  private readonly basePosArr: Float32Array;
+  private readonly baseNormAttr: THREE.BufferAttribute;
+  private readonly baseNormArr: Float32Array;
+  private readonly shellPosAttrs: THREE.BufferAttribute[] = [];
+  private readonly shellPosArrs: Float32Array[] = [];
+  private readonly shellNormAttrs: THREE.BufferAttribute[] = [];
+  private readonly shellNormArrs: Float32Array[] = [];
+  private bboxFrameCounter = 0;
+
   constructor(
     baseMaterial: THREE.Material,
     tailTex: THREE.CanvasTexture,
@@ -654,6 +675,14 @@ class SmoothAnimatedTail {
     const vertexCount = rings * cols;
     const uvs = new Float32Array(vertexCount * 2);
     const indices: number[] = [];
+
+    this.cosPhi = new Float32Array(cols);
+    this.sinPhi = new Float32Array(cols);
+    for (let j = 0; j < cols; j++) {
+      const phi = (j / this.radialSegs) * Math.PI * 2;
+      this.cosPhi[j] = Math.cos(phi);
+      this.sinPhi[j] = Math.sin(phi);
+    }
 
     for (let i = 0; i < rings; i++) {
       const v = i / this.lengthSegs;
@@ -680,12 +709,17 @@ class SmoothAnimatedTail {
     const createTubeGeom = (): THREE.BufferGeometry => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uvs.slice(), 2));
       g.setIndex(indices);
       return g;
     };
 
     this.geometry = createTubeGeom();
+    this.basePosAttr = this.geometry.attributes.position as THREE.BufferAttribute;
+    this.basePosArr = this.basePosAttr.array as Float32Array;
+    this.baseNormAttr = this.geometry.attributes.normal as THREE.BufferAttribute;
+    this.baseNormArr = this.baseNormAttr.array as Float32Array;
 
     for (let k = 0; k < 6; k++) {
       this.controlPoints.push(new THREE.Vector3());
@@ -705,6 +739,8 @@ class SmoothAnimatedTail {
     ];
     for (const cfg of shellConfigs) {
       const sGeom = createTubeGeom();
+      const sPosAttr = sGeom.attributes.position as THREE.BufferAttribute;
+      const sNormAttr = sGeom.attributes.normal as THREE.BufferAttribute;
       const sMat = new THREE.MeshPhysicalMaterial({
         map: tailTex,
         alphaMap: furHeightAlpha,
@@ -721,6 +757,10 @@ class SmoothAnimatedTail {
       sMesh.frustumCulled = false;
       this.shellGeometries.push(sGeom);
       this.shellMaterials.push(sMat);
+      this.shellPosAttrs.push(sPosAttr);
+      this.shellPosArrs.push(sPosAttr.array as Float32Array);
+      this.shellNormAttrs.push(sNormAttr);
+      this.shellNormArrs.push(sNormAttr.array as Float32Array);
       this.group.add(sMesh);
     }
 
@@ -771,14 +811,16 @@ class SmoothAnimatedTail {
     this.controlPoints[4].set((0.68 + w3 * 0.9) * cs, 0.45 + happyLift * 1.05 + tipBob * 0.5, (-0.04 + w3 * 0.48) * cs);
     this.controlPoints[5].set((0.62 + w3 * 1.1) * cs, 0.60 + happyLift * 1.25 + tipBob, (0.13 + w3 * 0.6) * cs);
 
-    const posAttr = this.geometry.attributes.position as THREE.BufferAttribute;
-    const posArr = posAttr.array as Float32Array;
-    const shellPosAttrs = this.shellGeometries.map(
-      (g) => g.attributes.position as THREE.BufferAttribute,
-    );
-    const shellPosArrs = shellPosAttrs.map((a) => a.array as Float32Array);
+    const posArr = this.basePosArr;
+    const normArr = this.baseNormArr;
+    const s0PosArr = this.shellPosArrs[0];
+    const s1PosArr = this.shellPosArrs[1];
+    const s0NormArr = this.shellNormArrs[0];
+    const s1NormArr = this.shellNormArrs[1];
     const rings = this.lengthSegs + 1;
     const cols = this.radialSegs + 1;
+    const s0Scale = this.shellRadiusScales[0];
+    const s1Scale = this.shellRadiusScales[1];
 
     for (let i = 0; i < rings; i++) {
       const t = i / this.lengthSegs;
@@ -804,34 +846,63 @@ class SmoothAnimatedTail {
       this.prevTan.copy(this.tan);
 
       const r = this.radiusAt(t);
-      const s0Scale = this.shellRadiusScales[0];
-      const s1Scale = this.shellRadiusScales[1];
+      const px = this.pt.x;
+      const py = this.pt.y;
+      const pz = this.pt.z;
+      const nx0 = this.normal.x;
+      const ny0 = this.normal.y;
+      const nz0 = this.normal.z;
+      const bx0 = this.binormal.x;
+      const by0 = this.binormal.y;
+      const bz0 = this.binormal.z;
+
       for (let j = 0; j < cols; j++) {
-        const phi = (j / this.radialSegs) * Math.PI * 2;
-        const dx = this.normal.x * Math.cos(phi) * r + this.binormal.x * Math.sin(phi) * r;
-        const dy = this.normal.y * Math.cos(phi) * r + this.binormal.y * Math.sin(phi) * r;
-        const dz = this.normal.z * Math.cos(phi) * r + this.binormal.z * Math.sin(phi) * r;
+        const cPhi = this.cosPhi[j];
+        const sPhi = this.sinPhi[j];
+        // Analytical radial unit normal (eliminates 3x computeVertexNormals per frame)
+        const unx = nx0 * cPhi + bx0 * sPhi;
+        const uny = ny0 * cPhi + by0 * sPhi;
+        const unz = nz0 * cPhi + bz0 * sPhi;
+        const dx = unx * r;
+        const dy = uny * r;
+        const dz = unz * r;
         const vIdx = (i * cols + j) * 3;
-        posArr[vIdx] = this.pt.x + dx;
-        posArr[vIdx + 1] = this.pt.y + dy;
-        posArr[vIdx + 2] = this.pt.z + dz;
 
-        shellPosArrs[0][vIdx] = this.pt.x + dx * s0Scale;
-        shellPosArrs[0][vIdx + 1] = this.pt.y + dy * s0Scale;
-        shellPosArrs[0][vIdx + 2] = this.pt.z + dz * s0Scale;
+        posArr[vIdx] = px + dx;
+        posArr[vIdx + 1] = py + dy;
+        posArr[vIdx + 2] = pz + dz;
+        normArr[vIdx] = unx;
+        normArr[vIdx + 1] = uny;
+        normArr[vIdx + 2] = unz;
 
-        shellPosArrs[1][vIdx] = this.pt.x + dx * s1Scale;
-        shellPosArrs[1][vIdx + 1] = this.pt.y + dy * s1Scale;
-        shellPosArrs[1][vIdx + 2] = this.pt.z + dz * s1Scale;
+        s0PosArr[vIdx] = px + dx * s0Scale;
+        s0PosArr[vIdx + 1] = py + dy * s0Scale;
+        s0PosArr[vIdx + 2] = pz + dz * s0Scale;
+        s0NormArr[vIdx] = unx;
+        s0NormArr[vIdx + 1] = uny;
+        s0NormArr[vIdx + 2] = unz;
+
+        s1PosArr[vIdx] = px + dx * s1Scale;
+        s1PosArr[vIdx + 1] = py + dy * s1Scale;
+        s1PosArr[vIdx + 2] = pz + dz * s1Scale;
+        s1NormArr[vIdx] = unx;
+        s1NormArr[vIdx + 1] = uny;
+        s1NormArr[vIdx + 2] = unz;
       }
     }
 
-    posAttr.needsUpdate = true;
-    this.geometry.computeVertexNormals();
-    for (let s = 0; s < this.shellGeometries.length; s++) {
-      shellPosAttrs[s].needsUpdate = true;
-      this.shellGeometries[s].computeVertexNormals();
+    this.basePosAttr.needsUpdate = true;
+    this.baseNormAttr.needsUpdate = true;
+    this.shellPosAttrs[0].needsUpdate = true;
+    this.shellPosAttrs[1].needsUpdate = true;
+    this.shellNormAttrs[0].needsUpdate = true;
+    this.shellNormAttrs[1].needsUpdate = true;
+
+    // Keep raycast broad-phase bounding sphere in sync as tail lifts/sways
+    if (this.bboxFrameCounter === 0 || (this.bboxFrameCounter & 15) === 0) {
+      this.geometry.computeBoundingSphere();
     }
+    this.bboxFrameCounter++;
   }
 
   dispose(): void {
@@ -847,16 +918,14 @@ class SmoothAnimatedTail {
  * and tagged raycast zones.
  */
 export function buildCatRig(
+  def: CatDefinition,
   palette: CatCoatPalette,
   isCompactViewport = false,
-  catId: CatId = 'candy',
 ): CatRig {
-  const def = getCatDefinition(catId);
   const build = def.build;
   const matProfile = def.materials;
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-  const textures: THREE.Texture[] = [];
   const pettableMeshes: THREE.Object3D[] = [];
 
   const trackGeom = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -867,40 +936,36 @@ export function buildCatRig(
     materials.push(m);
     return m;
   };
-  const trackTex = <T extends THREE.Texture>(t: T): T => {
-    textures.push(t);
-    return t;
-  };
   const tagPettable = <T extends THREE.Object3D>(obj: T, zone: PetZone): T => {
     obj.userData.petZone = zone;
     pettableMeshes.push(obj);
     return obj;
   };
 
-  // --- Procedural Tabico Coat & Volumetric Fur Heightfield Textures ---
+  // --- Shared & Cached Procedural Coat Textures (NOT disposed per rig) ---
   // Compact/mobile viewports bake 512x256 coat textures (~4x faster CPU init with crisp visual fidelity)
   const coatW = isCompactViewport ? 512 : 1024;
   const coatH = isCompactViewport ? 256 : 512;
   const eyeW = isCompactViewport ? 256 : 512;
   const eyeH = isCompactViewport ? 128 : 256;
 
-  const furBump = trackTex(createFurBumpTexture(256));
-  const furHeightAlpha = trackTex(createFurHeightAlphaTexture(256));
-  const coat = def.createCoatTextures(palette, coatW, coatH);
-  const headTex = trackTex(coat.head);
-  const torsoTex = trackTex(coat.torso);
-  const leftLegTex = trackTex(coat.leftForeleg);
-  const rightLegTex = trackTex(coat.rightForeleg);
-  const leftHindLegTex = trackTex(coat.leftHindLeg);
-  const rightHindLegTex = trackTex(coat.rightHindLeg);
-  const tailTex = trackTex(coat.tail);
-  const creamFurTex = trackTex(coat.creamFur);
-  const leftEarTex = trackTex(coat.leftEar);
-  const rightEarTex = trackTex(coat.rightEar);
-  const eyelidFurTex = trackTex(coat.eyelidFur);
-  const eyeTex = trackTex(createCatEyeTexture(palette, eyeW, eyeH));
-  const perchTex = trackTex(createCushionFabricTexture(palette));
-  const contactShadowTex = trackTex(createContactShadowTexture());
+  const furBump = getSharedFurBumpTexture(256);
+  const furHeightAlpha = getSharedFurHeightAlphaTexture(256);
+  const coat = getCachedCoatTextures(def, palette, coatW, coatH);
+  const headTex = coat.head;
+  const torsoTex = coat.torso;
+  const leftLegTex = coat.leftForeleg;
+  const rightLegTex = coat.rightForeleg;
+  const leftHindLegTex = coat.leftHindLeg;
+  const rightHindLegTex = coat.rightHindLeg;
+  const tailTex = coat.tail;
+  const creamFurTex = coat.creamFur;
+  const leftEarTex = coat.leftEar;
+  const rightEarTex = coat.rightEar;
+  const eyelidFurTex = coat.eyelidFur;
+  const eyeTex = getSharedCatEyeTexture(palette, eyeW, eyeH);
+  const perchTex = getSharedCushionFabricTexture(palette);
+  const contactShadowTex = getSharedContactShadowTexture();
 
   const sheenTint = new THREE.Color(matProfile.sheenTint);
 
@@ -1133,14 +1198,30 @@ export function buildCatRig(
   const bodyGroup = new THREE.Group();
   catRoot.add(bodyGroup);
 
+  const invisibleProxyMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
+
   // 1. Unified Anatomical Seated Pear Body + 6-Layer Lengyel Volumetric Fur
   const torsoData = createSeatedTorsoGeometry(build);
   const torsoMesh = new THREE.Mesh(trackGeom(torsoData.geometry), torsoBaseMat);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
-  tagPettable(torsoMesh, 'back');
   bodyGroup.add(torsoMesh);
   attachVolumetricFur(bodyGroup, torsoMesh, torsoTex, 6, 0.026, 0.009, torsoData.furWeights);
+
+  // Lightweight raycast hit proxy for torso/back (avoids intersecting 2,665+ triangles per pointermove)
+  // Keep vertical height independent of torsoBodyScale so smaller builds (e.g. Gilbert) have no shoulder dead zone
+  const backHitProxy = new THREE.Mesh(
+    trackGeom(new THREE.SphereGeometry(1, 12, 10)),
+    invisibleProxyMat,
+  );
+  backHitProxy.position.set(0, 0.52, -0.01);
+  backHitProxy.scale.set(
+    0.42 * Math.max(0.88, build.torsoBodyScale),
+    0.54,
+    0.44 * Math.max(0.88, build.torsoDepthScale),
+  );
+  tagPettable(backHitProxy, 'back');
+  bodyGroup.add(backHitProxy);
 
   // 2. Full-Length Anatomical Plush Forelegs seamlessly nestled into rounded shoulders (Photo 3!)
   const leftLegData = createAnatomicalForelegGeometry(1, build);
@@ -1148,7 +1229,6 @@ export function buildCatRig(
   leftLegMesh.position.set(build.forelegX, build.frontPawRestY, build.forelegZ);
   leftLegMesh.castShadow = true;
   leftLegMesh.receiveShadow = true;
-  tagPettable(leftLegMesh, 'chin');
   bodyGroup.add(leftLegMesh);
   attachVolumetricFur(bodyGroup, leftLegMesh, leftLegTex, 5, 0.020, 0.006, leftLegData.furWeights);
 
@@ -1157,27 +1237,50 @@ export function buildCatRig(
   rightLegMesh.position.set(-build.forelegX, build.frontPawRestY, build.forelegZ);
   rightLegMesh.castShadow = true;
   rightLegMesh.receiveShadow = true;
-  tagPettable(rightLegMesh, 'chin');
   bodyGroup.add(rightLegMesh);
   attachVolumetricFur(bodyGroup, rightLegMesh, rightLegTex, 5, 0.020, 0.006, rightLegData.furWeights);
 
-  // Sleek realistic rounded feline paws with soft velvety short-hair shells (no bulbous cartoon toes)
+  // Sleek realistic rounded feline paws with shared velvety short-hair shell geometries & materials
   const pawGeom = trackGeom(new THREE.SphereGeometry(0.080, 22, 16));
   const pawToeGeom = trackGeom(new THREE.SphereGeometry(0.024, 12, 10));
+  const pawShellLayers = [1, 2].map((l) => {
+    const frac = l / 2;
+    return {
+      geom: trackGeom(createFurShellGeometry(pawGeom, 0.006 * frac, 0.0015 * frac * frac)),
+      mat: trackMat(
+        new THREE.MeshPhysicalMaterial({
+          map: creamFurTex,
+          alphaMap: furHeightAlpha,
+          alphaTest: 0.14 + frac * 0.58,
+          color: new THREE.Color().setScalar(0.85 + frac * 0.19),
+          roughness: 0.89 - frac * 0.06,
+          metalness: 0.0,
+          sheen: 0.65 + frac * 0.3,
+          sheenRoughness: 0.5,
+          sheenColor: sheenTint,
+        }),
+      ),
+    };
+  });
 
-  const createNaturalPaw = (isFront: boolean): THREE.Group => {
+  const createNaturalFrontPaw = (): THREE.Group => {
     const paw = new THREE.Group();
     const body = new THREE.Mesh(pawGeom, creamPawMat);
-    body.scale.set(0.96, 0.54, isFront ? 1.28 : 1.15);
+    body.scale.set(0.96, 0.54, 1.28);
     body.castShadow = true;
     body.receiveShadow = true;
     paw.add(body);
-    attachVolumetricFur(paw, body, creamFurTex, 2, 0.006, 0.0015);
+    for (const shell of pawShellLayers) {
+      const sMesh = new THREE.Mesh(shell.geom, shell.mat);
+      sMesh.scale.copy(body.scale);
+      sMesh.receiveShadow = true;
+      paw.add(sMesh);
+    }
 
     for (const tx of [-0.03, 0, 0.03]) {
       const toe = new THREE.Mesh(pawToeGeom, creamPawMat);
       toe.scale.set(0.96, 0.72, 1.35);
-      toe.position.set(tx, -0.01, isFront ? 0.07 : 0.06);
+      toe.position.set(tx, -0.01, 0.07);
       toe.castShadow = true;
       toe.receiveShadow = true;
       paw.add(toe);
@@ -1189,13 +1292,13 @@ export function buildCatRig(
   const leftFrontPawPivot = new THREE.Group();
   leftFrontPawPivot.position.set(build.forelegX, build.frontPawRestY, build.frontPawZ);
   leftFrontPawPivot.rotation.y = 0.09;
-  leftFrontPawPivot.add(createNaturalPaw(true));
+  leftFrontPawPivot.add(createNaturalFrontPaw());
   bodyGroup.add(leftFrontPawPivot);
 
   const rightFrontPawPivot = new THREE.Group();
   rightFrontPawPivot.position.set(-build.forelegX, build.frontPawRestY, build.frontPawZ);
   rightFrontPawPivot.rotation.y = -0.09;
-  rightFrontPawPivot.add(createNaturalPaw(true));
+  rightFrontPawPivot.add(createNaturalFrontPaw());
   bodyGroup.add(rightFrontPawPivot);
 
   // Stout, plush, anatomically folded seated hind legs merging seamlessly into lower haunches
@@ -1208,7 +1311,6 @@ export function buildCatRig(
     const hindMesh = new THREE.Mesh(trackGeom(hindData.geometry), mat);
     hindMesh.castShadow = true;
     hindMesh.receiveShadow = true;
-    tagPettable(hindMesh, 'back');
     bodyGroup.add(hindMesh);
     attachVolumetricFur(bodyGroup, hindMesh, tex, 4, 0.016, 0.004, hindData.furWeights);
 
@@ -1249,16 +1351,24 @@ export function buildCatRig(
   const headMesh = new THREE.Mesh(trackGeom(headData.geometry), headBaseMat);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
-  tagPettable(headMesh, 'head');
   headCenter.add(headMesh);
   attachVolumetricFur(headCenter, headMesh, headTex, 5, 0.015, 0.004, headData.furWeights);
 
-  // Invisible chin hit target for ergonomic chin-scratch detection
-  const chinHitProxy = new THREE.Mesh(
-    trackGeom(new THREE.SphereGeometry(0.13, 12, 10)),
-    trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  // Lightweight raycast hit proxies for head & chin (fast O(1) intersection per pointermove)
+  const headHitProxy = new THREE.Mesh(
+    trackGeom(new THREE.SphereGeometry(1, 12, 10)),
+    invisibleProxyMat,
   );
-  chinHitProxy.position.set(0, -0.085, 0.25);
+  headHitProxy.position.set(0, 0.04, 0.02);
+  headHitProxy.scale.set(0.34, 0.34, 0.32);
+  tagPettable(headHitProxy, 'head');
+  headCenter.add(headHitProxy);
+
+  const chinHitProxy = new THREE.Mesh(
+    trackGeom(new THREE.SphereGeometry(0.14, 12, 10)),
+    invisibleProxyMat,
+  );
+  chinHitProxy.position.set(0, -0.095, 0.25);
   tagPettable(chinHitProxy, 'chin');
   headCenter.add(chinHitProxy);
 
@@ -1276,7 +1386,6 @@ export function buildCatRig(
   noseGeom.computeVertexNormals();
   const noseMesh = new THREE.Mesh(noseGeom, noseMat);
   noseMesh.position.set(0, -0.044, 0.299);
-  tagPettable(noseMesh, 'chin');
   headCenter.add(noseMesh);
 
   // Subtle realistic feline mouth cleft (delicate & understated — NOT a thick cartoon :3 wire!)
@@ -1381,7 +1490,6 @@ export function buildCatRig(
     eyeAssembly.add(eyeBallGroup);
 
     const eyeball = new THREE.Mesh(eyeballGeom, eyeMat);
-    tagPettable(eyeball, 'head');
     eyeBallGroup.add(eyeball);
 
     // Animated furry upper eyelid (glides flush along eye contour from open -0.64 -> soft closed +0.16)
@@ -1428,6 +1536,13 @@ export function buildCatRig(
     }),
   );
 
+  const earShellGeoms = [1, 2, 3].map((l) => {
+    const frac = l / 3;
+    return trackGeom(
+      createFurShellGeometry(outerEarGeom, 0.007 * frac, 0.002 * frac * frac, outerEarData.furWeights),
+    );
+  });
+
   const buildEar = (
     sign: 1 | -1,
     earMat: THREE.MeshPhysicalMaterial,
@@ -1442,12 +1557,29 @@ export function buildCatRig(
     const outer = new THREE.Mesh(outerEarGeom, earMat);
     outer.castShadow = true;
     outer.receiveShadow = true;
-    tagPettable(outer, 'head');
     pivot.add(outer);
-    attachVolumetricFur(pivot, outer, earTex, 3, 0.007, 0.002, outerEarData.furWeights);
+
+    for (let l = 1; l <= earShellGeoms.length; l++) {
+      const frac = l / earShellGeoms.length;
+      const shellMat = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          map: earTex,
+          alphaMap: furHeightAlpha,
+          alphaTest: 0.14 + frac * 0.58,
+          color: new THREE.Color().setScalar(0.85 + frac * 0.19),
+          roughness: 0.89 - frac * 0.06,
+          metalness: 0.0,
+          sheen: 0.65 + frac * 0.3,
+          sheenRoughness: 0.5,
+          sheenColor: sheenTint,
+        }),
+      );
+      const shellMesh = new THREE.Mesh(earShellGeoms[l - 1], shellMat);
+      shellMesh.receiveShadow = true;
+      pivot.add(shellMesh);
+    }
 
     const inner = new THREE.Mesh(innerEarGeom, innerEarMat);
-    tagPettable(inner, 'head');
     pivot.add(inner);
 
     // Soft pale cream inner-ear hair furnishings across the lower concave hollow
@@ -1487,12 +1619,11 @@ export function buildCatRig(
     animatedTail.dispose();
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
-    for (const t of textures) t.dispose();
+    // Shared & coat textures stay cached across cat tab switches
   };
 
   return {
     root,
-    catRoot,
     bodyGroup,
     headPivot,
     leftEarPivot,

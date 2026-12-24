@@ -79,10 +79,12 @@ export function computeDirectionalTransitLine(
   parallelOffsetPx: number = 0,
   antimeridianThresholdRatio: number = 0.5,
   sourceTrimRadius: number = 0,
-  destTrimRadius: number = 0
+  destTrimRadius: number = 0,
+  sourcePoint?: [number, number],
+  destPoint?: [number, number]
 ): ComputedTransitLine | null {
-  const p1 = projection(sourceCoords);
-  const p2 = projection(destCoords);
+  const p1 = sourcePoint ?? projection(sourceCoords);
+  const p2 = destPoint ?? projection(destCoords);
   if (!p1 || !p2) return null;
 
   const [x1, y1] = p1;

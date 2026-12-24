@@ -39,13 +39,16 @@ export function normalizeSphericalWinding(geom: Geometry): Geometry {
         };
       }
     } else if (geom.type === 'MultiPolygon') {
+      let changed = false;
       const fixedPolys = geom.coordinates.map((polyCoords) => {
         const singlePoly: Geometry = { type: 'Polygon', coordinates: polyCoords };
         if (geoArea(singlePoly) > 2 * Math.PI) {
+          changed = true;
           return polyCoords.map((ring) => [...ring].reverse());
         }
         return polyCoords;
       });
+      if (!changed) return geom;
       return {
         ...geom,
         coordinates: fixedPolys,

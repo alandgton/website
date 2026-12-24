@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RotateCcw, Tags } from 'lucide-react';
 import { getDefaultLabelsForCount, resolveTierLabels } from '../core/tierDistributions';
 
@@ -15,9 +15,29 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const defaults = getDefaultLabelsForCount(tierCount);
   const resolved = resolveTierLabels(tierCount, customLabels);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !panelRef.current || !popoverRef.current) return;
+    const panel = panelRef.current;
+    const anchor = popoverRef.current.getBoundingClientRect();
+    const panelW = panel.offsetWidth || 240;
+    const viewportW = window.innerWidth;
+    const edgePad = 12;
+    // Default right-aligned with anchor; clamp shift so it never clips left or right
+    let offsetLeft = anchor.width - panelW;
+    const absLeft = anchor.left + offsetLeft;
+    if (absLeft < edgePad) {
+      offsetLeft += edgePad - absLeft;
+    } else if (absLeft + panelW > viewportW - edgePad) {
+      offsetLeft -= absLeft + panelW - (viewportW - edgePad);
+    }
+    panel.style.left = `${offsetLeft}px`;
+    panel.style.right = 'auto';
+  }, [isOpen, tierCount]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -60,7 +80,10 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-800 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md z-40 space-y-2.5">
+        <div
+          ref={panelRef}
+          className="absolute left-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-800 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md z-40 space-y-2.5"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-200">Customize Tier Labels</span>
             <button

@@ -8,6 +8,9 @@ function preloadImageUrl(src: string): void {
   preloadedUrls.add(src);
   const img = new Image();
   img.decoding = 'async';
+  img.onerror = () => {
+    preloadedUrls.delete(src);
+  };
   img.src = src;
 }
 

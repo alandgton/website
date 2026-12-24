@@ -1,6 +1,4 @@
 import type { CatId } from '../../config/home.config';
-import { CANDY_CAT_DEFINITION } from './candy';
-import { GILBERT_CAT_DEFINITION } from './gilbert';
 import type { CatDefinition } from './types';
 
 export type {
@@ -10,11 +8,25 @@ export type {
   CatMaterialProfile,
 } from './types';
 
-export const CAT_REGISTRY: Record<CatId, CatDefinition> = {
-  candy: CANDY_CAT_DEFINITION,
-  gilbert: GILBERT_CAT_DEFINITION,
-};
+const definitionCache = new Map<CatId, CatDefinition>();
 
-export function getCatDefinition(catId: CatId): CatDefinition {
-  return CAT_REGISTRY[catId] ?? CANDY_CAT_DEFINITION;
+/**
+ * Dynamically loads a cat's procedural coat & build definition so /home/ only downloads
+ * the active cat module until the user switches tabs.
+ */
+export async function loadCatDefinition(catId: CatId): Promise<CatDefinition> {
+  const cached = definitionCache.get(catId);
+  if (cached) return cached;
+
+  let def: CatDefinition;
+  if (catId === 'gilbert') {
+    const mod = await import('./gilbert');
+    def = mod.GILBERT_CAT_DEFINITION;
+  } else {
+    const mod = await import('./candy');
+    def = mod.CANDY_CAT_DEFINITION;
+  }
+
+  definitionCache.set(catId, def);
+  return def;
 }

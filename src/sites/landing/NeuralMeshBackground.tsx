@@ -40,10 +40,32 @@ const CYAN = '34,211,238';
 const MAGENTA = '232,121,249';
 const INDIGO = '99,102,241';
 const WHITE = '248,250,252';
+const GLOW_SPRITE_SIZE = 64;
 
 const R = (min: number, max: number) => min + Math.random() * (max - min);
 const RI = (min: number, max: number) => Math.floor(R(min, max + 1));
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+const glowSpriteCache = new Map<string, HTMLCanvasElement>();
+
+function getGlowSprite(rgb: string): HTMLCanvasElement | null {
+  const cached = glowSpriteCache.get(rgb);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return null;
+  const sprite = document.createElement('canvas');
+  sprite.width = GLOW_SPRITE_SIZE;
+  sprite.height = GLOW_SPRITE_SIZE;
+  const sCtx = sprite.getContext('2d');
+  if (!sCtx) return null;
+  const half = GLOW_SPRITE_SIZE / 2;
+  const grad = sCtx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, `rgba(${rgb},1)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
+  sCtx.fillStyle = grad;
+  sCtx.fillRect(0, 0, GLOW_SPRITE_SIZE, GLOW_SPRITE_SIZE);
+  glowSpriteCache.set(rgb, sprite);
+  return sprite;
+}
 
 function glowDot(
   ctx: CanvasRenderingContext2D,
@@ -54,19 +76,22 @@ function glowDot(
   alpha: number
 ): void {
   if (r <= 0 || alpha <= 0) return;
-  const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-  grad.addColorStop(0, `rgba(${rgb},${alpha})`);
-  grad.addColorStop(1, `rgba(${rgb},0)`);
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
+  const sprite = getGlowSprite(rgb);
+  if (!sprite) return;
+  const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = prevAlpha * Math.min(1, alpha);
+  ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = prevAlpha;
 }
 
 function getNeighbors(s: MeshState, node: Node, exclude?: Node): Node[] {
-  return s.nodes.filter(
-    (m) => m !== node && m !== exclude && Math.hypot(m.x - node.x, m.y - node.y) < s.maxD
-  );
+  const maxDSq = s.maxD * s.maxD;
+  return s.nodes.filter((m) => {
+    if (m === node || m === exclude) return false;
+    const dx = m.x - node.x;
+    const dy = m.y - node.y;
+    return dx * dx + dy * dy < maxDSq;
+  });
 }
 
 const MAX_PULSES = 48;
@@ -103,14 +128,21 @@ function drawConnectionFibers(
   maxAlpha: number,
   includeMouseTethers: boolean
 ): void {
+  const maxD = s.maxD;
+  const maxDSq = maxD * maxD;
+  const tetherD = 140;
+  const tetherDSq = tetherD * tetherD;
   ctx.lineWidth = 1;
   for (let i = 0; i < s.nodes.length; i++) {
     const a = s.nodes[i];
     for (let j = i + 1; j < s.nodes.length; j++) {
       const b = s.nodes[j];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d < s.maxD) {
-        const alpha = (1 - d / s.maxD) * maxAlpha;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < maxDSq) {
+        const d = Math.sqrt(dSq);
+        const alpha = (1 - d / maxD) * maxAlpha;
         ctx.strokeStyle = `rgba(${INDIGO},${alpha})`;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -120,9 +152,12 @@ function drawConnectionFibers(
     }
 
     if (includeMouseTethers && s.mouse.active) {
-      const dm = Math.hypot(a.x - s.mouse.x, a.y - s.mouse.y);
-      if (dm < 140) {
-        const intensity = 1 - dm / 140;
+      const mdx = a.x - s.mouse.x;
+      const mdy = a.y - s.mouse.y;
+      const dmSq = mdx * mdx + mdy * mdy;
+      if (dmSq < tetherDSq) {
+        const dm = Math.sqrt(dmSq);
+        const intensity = 1 - dm / tetherD;
         ctx.strokeStyle = `rgba(${CYAN},${intensity * 0.75})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -140,6 +175,8 @@ function stepSimulation(ctx: CanvasRenderingContext2D, s: MeshState, dt: number)
 
   // Physics update: drift, frame-rate-independent dampening, elastic walls
   const damping = Math.pow(0.98, dt * 60);
+  const mouseRadius = 150;
+  const mouseRadiusSq = mouseRadius * mouseRadius;
   for (const p of s.nodes) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -165,9 +202,10 @@ function stepSimulation(ctx: CanvasRenderingContext2D, s: MeshState, dt: number)
     if (s.mouse.active) {
       const dx = s.mouse.x - p.x;
       const dy = s.mouse.y - p.y;
-      const dm = Math.hypot(dx, dy);
-      if (dm < 150 && dm > 10) {
-        const force = (1 - dm / 150) * 45;
+      const dmSq = dx * dx + dy * dy;
+      if (dmSq < mouseRadiusSq && dmSq > 100) {
+        const dm = Math.sqrt(dmSq);
+        const force = (1 - dm / mouseRadius) * 45;
         p.vx += (dx / dm) * force * dt;
         p.vy += (dy / dm) * force * dt;
       }
@@ -186,10 +224,11 @@ function stepSimulation(ctx: CanvasRenderingContext2D, s: MeshState, dt: number)
     if (nb.length) firePulse(s, a, pick(nb), RI(2, 6));
   }
 
-  // Animate Synaptic Action Potentials (Pulses)
+  // Animate Synaptic Action Potentials (Pulses) — compacted in place
   ctx.globalCompositeOperation = 'lighter';
-  const nextPulses: Pulse[] = [];
-  for (const p of s.pulses) {
+  let writeIdx = 0;
+  for (let i = 0; i < s.pulses.length; i++) {
+    const p = s.pulses[i];
     p.t += dt / p.dur;
     const t = Math.min(1, p.t);
     const curX = p.a.x + (p.b.x - p.a.x) * t;
@@ -213,21 +252,18 @@ function stepSimulation(ctx: CanvasRenderingContext2D, s: MeshState, dt: number)
       if (p.hops > 0) {
         const nbs = getNeighbors(s, p.b, p.a);
         if (nbs.length) {
-          nextPulses.push({
-            a: p.b,
-            b: pick(nbs),
-            t: 0,
-            dur: p.dur,
-            hops: p.hops - 1,
-            rgb: p.rgb,
-          });
+          p.a = p.b;
+          p.b = pick(nbs);
+          p.t = 0;
+          p.hops -= 1;
+          s.pulses[writeIdx++] = p;
         }
       }
     } else {
-      nextPulses.push(p);
+      s.pulses[writeIdx++] = p;
     }
   }
-  s.pulses = nextPulses;
+  s.pulses.length = writeIdx;
 
   // Render Nodes with Bioluminescent Glow
   for (const p of s.nodes) {
@@ -310,23 +346,33 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     const s = stateRef.current;
 
     const handleResize = () => {
-      const rect = canvas.getBoundingClientRect();
+      const prevW = s.w;
+      const prevH = s.h;
       s.dpr = Math.min(window.devicePixelRatio || 1, 2);
-      s.w = rect.width;
-      s.h = rect.height;
+      s.w = window.innerWidth;
+      s.h = window.innerHeight;
       canvas.width = Math.round(s.w * s.dpr);
       canvas.height = Math.round(s.h * s.dpr);
 
       ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
-      initSimulation(s);
 
-      // Pre-warm so initial distribution is organic
-      for (let i = 0; i < 40; i++) {
+      if (s.nodes.length === 0) {
+        initSimulation(s);
+        // Pre-warm so initial distribution is organic
+        for (let i = 0; i < 40; i++) {
+          for (const p of s.nodes) {
+            p.x += p.vx * (1 / 30);
+            p.y += p.vy * (1 / 30);
+            if (p.x < 0 || p.x > s.w) p.vx *= -1;
+            if (p.y < 0 || p.y > s.h) p.vy *= -1;
+          }
+        }
+      } else if (prevW > 0 && prevH > 0) {
+        const sx = s.w / prevW;
+        const sy = s.h / prevH;
         for (const p of s.nodes) {
-          p.x += p.vx * (1 / 30);
-          p.y += p.vy * (1 / 30);
-          if (p.x < 0 || p.x > s.w) p.vx *= -1;
-          if (p.y < 0 || p.y > s.h) p.vy *= -1;
+          p.x = Math.max(0, Math.min(s.w, p.x * sx));
+          p.y = Math.max(0, Math.min(s.h, p.y * sy));
         }
       }
 
@@ -334,44 +380,6 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
         stepSimulation(ctx, s, 1 / 60);
       } else {
         renderStaticConstellation(ctx, s);
-      }
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isAnimatedRef.current) return;
-      const rect = canvas.getBoundingClientRect();
-      s.mouse.x = e.clientX - rect.left;
-      s.mouse.y = e.clientY - rect.top;
-      s.mouse.active = true;
-    };
-
-    const handleMouseLeave = () => {
-      s.mouse.x = -9999;
-      s.mouse.y = -9999;
-      s.mouse.active = false;
-    };
-
-    const handleClick = (e: MouseEvent) => {
-      if (!isAnimatedRef.current) return;
-      const rect = canvas.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
-
-      // Kinetic Synaptic EMP Shockwave
-      for (const n of s.nodes) {
-        const dx = n.x - cx;
-        const dy = n.y - cy;
-        const d = Math.hypot(dx, dy) || 1;
-        if (d < 240) {
-          const force = (1 - d / 240) * 180;
-          n.vx += (dx / d) * force;
-          n.vy += (dy / d) * force;
-          n.glow = 1;
-          const nbs = getNeighbors(s, n);
-          if (nbs.length && Math.random() < 0.6) {
-            firePulse(s, n, pick(nbs), 5, 2.2);
-          }
-        }
       }
     };
 
@@ -385,18 +393,12 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     };
 
     window.addEventListener('resize', handleResize);
-    window.addEventListener('mousemove', handleMouseMove);
-    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
-    window.addEventListener('click', handleClick);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     handleResize();
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('mousemove', handleMouseMove);
-      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
-      window.removeEventListener('click', handleClick);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (s.rafId !== null) {
         cancelAnimationFrame(s.rafId);
@@ -405,24 +407,81 @@ export const NeuralMeshBackground: React.FC<NeuralMeshBackgroundProps> = ({ isAn
     };
   }, []);
 
-  // Handle animation toggle changes
+  const hasMountedToggleRef = useRef(false);
+
+  // Handle animation toggle & interactive pointer listeners only when animated
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const s = stateRef.current;
 
-    if (isAnimated) {
-      startAnimationLoop(canvas, s, isAnimatedRef);
-    } else {
+    if (!isAnimated) {
       if (s.rafId !== null) {
         cancelAnimationFrame(s.rafId);
         s.rafId = null;
       }
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        renderStaticConstellation(ctx, s);
+      s.mouse.x = -9999;
+      s.mouse.y = -9999;
+      s.mouse.active = false;
+      if (hasMountedToggleRef.current) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          renderStaticConstellation(ctx, s);
+        }
       }
+      hasMountedToggleRef.current = true;
+      return;
     }
+
+    hasMountedToggleRef.current = true;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      s.mouse.x = e.clientX;
+      s.mouse.y = e.clientY;
+      s.mouse.active = true;
+    };
+
+    const handleMouseLeave = () => {
+      s.mouse.x = -9999;
+      s.mouse.y = -9999;
+      s.mouse.active = false;
+    };
+
+    const handleClick = (e: MouseEvent) => {
+      const cx = e.clientX;
+      const cy = e.clientY;
+      const shockRadius = 240;
+      const shockRadiusSq = shockRadius * shockRadius;
+
+      // Kinetic Synaptic EMP Shockwave
+      for (const n of s.nodes) {
+        const dx = n.x - cx;
+        const dy = n.y - cy;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < shockRadiusSq) {
+          const d = Math.sqrt(dSq) || 1;
+          const force = (1 - d / shockRadius) * 180;
+          n.vx += (dx / d) * force;
+          n.vy += (dy / d) * force;
+          n.glow = 1;
+          const nbs = getNeighbors(s, n);
+          if (nbs.length && Math.random() < 0.6) {
+            firePulse(s, n, pick(nbs), 5, 2.2);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
+    window.addEventListener('click', handleClick);
+    startAnimationLoop(canvas, s, isAnimatedRef);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('click', handleClick);
+    };
   }, [isAnimated]);
 
   return (

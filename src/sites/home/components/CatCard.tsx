@@ -41,16 +41,14 @@ const MOOD_META: Record<
 
 const INITIAL_STATUS: CatSceneStatus = {
   mood: 'relaxed',
-  isPetting: false,
   isOrbited: false,
   hasInteracted: false,
 };
 
 /**
  * Interactive Three.js 3D cat card aligned with the /home/ profile column.
- * Shows a clean loading screen while the 3D bundle and procedural textures initialize
- * (using a double-rAF paint barrier so cached tab switches always paint the loading state),
- * then fades in smoothly with stroke-to-pet, turntable orbit, and keyboard pat support.
+ * Reuses a single WebGLRenderer across cat tab switches while running a double-rAF
+ * paint barrier so "Waking up <Name>…" always paints cleanly before synchronous init.
  */
 export const CatCard: React.FC<CatCardProps> = ({
   config = CANDY_CAT_CONFIG,
@@ -60,6 +58,15 @@ export const CatCard: React.FC<CatCardProps> = ({
   const [status, setStatus] = useState<CatSceneStatus>(INITIAL_STATUS);
   const [loadState, setLoadState] = useState<SceneLoadState>('loading');
 
+  // Dispose the persistent WebGLRenderer only when CatCard fully unmounts
+  useEffect(() => {
+    return () => {
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  // Load or swap the active cat rig inside the shared CatScene controller
   useEffect(() => {
     const container = stageRef.current;
     if (!container) return;
@@ -68,50 +75,62 @@ export const CatCard: React.FC<CatCardProps> = ({
     let initRaf1: number | null = null;
     let initRaf2: number | null = null;
     let readyRafId: number | null = null;
-    let instance: CatScene | null = null;
 
     setStatus(INITIAL_STATUS);
     setLoadState('loading');
 
-    import('../three/CatScene')
-      .then(({ CatScene: SceneController }) => {
+    const scheduleSwap = (controller: CatScene) => {
+      // Double-rAF paint barrier: rAF #1 lets the browser paint the loading overlay
+      // (even when CatScene & textures are cached); rAF #2 swaps the cat rig after paint.
+      initRaf1 = requestAnimationFrame(() => {
         if (cancelled) return;
-        // Double-rAF paint barrier: rAF #1 yields to let the browser actually paint
-        // the "Waking up <Name>…" overlay (even when CatScene is already cached);
-        // rAF #2 executes synchronous procedural texture baking & WebGL init after paint.
-        initRaf1 = requestAnimationFrame(() => {
+        initRaf2 = requestAnimationFrame(() => {
           if (cancelled) return;
-          initRaf2 = requestAnimationFrame(() => {
-            if (cancelled) return;
-            try {
-              instance = new SceneController({
-                container,
-                palette: config.palette,
-                catId: config.id,
-                coatLabel: config.coatLabel,
-                onStatusChange: (next) => setStatus(next),
-              });
-              sceneRef.current = instance;
+          controller
+            .setCat(config.id, config.palette, config.coatLabel)
+            .then((applied) => {
+              if (!applied || cancelled) return;
               readyRafId = requestAnimationFrame(() => {
                 if (!cancelled) setLoadState('ready');
               });
-            } catch {
+            })
+            .catch(() => {
               if (!cancelled) setLoadState('unavailable');
-            }
-          });
+            });
         });
-      })
-      .catch(() => {
-        if (!cancelled) setLoadState('unavailable');
       });
+    };
+
+    if (sceneRef.current) {
+      scheduleSwap(sceneRef.current);
+    } else {
+      import('../three/CatScene')
+        .then(({ CatScene: SceneController }) => {
+          if (cancelled) return;
+          try {
+            const instance = new SceneController({
+              container,
+              palette: config.palette,
+              catId: config.id,
+              coatLabel: config.coatLabel,
+              onStatusChange: (next) => setStatus(next),
+            });
+            sceneRef.current = instance;
+            scheduleSwap(instance);
+          } catch {
+            if (!cancelled) setLoadState('unavailable');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setLoadState('unavailable');
+        });
+    }
 
     return () => {
       cancelled = true;
       if (initRaf1 !== null) cancelAnimationFrame(initRaf1);
       if (initRaf2 !== null) cancelAnimationFrame(initRaf2);
       if (readyRafId !== null) cancelAnimationFrame(readyRafId);
-      sceneRef.current = null;
-      instance?.dispose();
     };
   }, [config.id, config.coatLabel, config.palette]);
 
@@ -119,6 +138,7 @@ export const CatCard: React.FC<CatCardProps> = ({
   const isLoading = loadState === 'loading';
   const isReady = loadState === 'ready';
   const isUnavailable = loadState === 'unavailable';
+  const isResetVisible = isReady && status.isOrbited;
 
   const handleResetView = () => {
     sceneRef.current?.resetView();
@@ -183,10 +203,12 @@ export const CatCard: React.FC<CatCardProps> = ({
         <button
           type="button"
           onClick={handleResetView}
+          disabled={!isResetVisible}
+          tabIndex={isResetVisible ? 0 : -1}
           aria-label="Reset camera view"
           title="Reset camera view"
           className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border border-slate-700/80 bg-slate-950/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-all duration-200 hover:border-sky-400/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
-            isReady && status.isOrbited
+            isResetVisible
               ? 'opacity-100 translate-y-0'
               : 'opacity-0 pointer-events-none -translate-y-1'
           }`}
@@ -198,7 +220,6 @@ export const CatCard: React.FC<CatCardProps> = ({
 
       {/* Interactive viewport wrapper */}
       <div className="relative h-[340px] sm:h-[395px] w-full">
-        {/* Three.js WebGL interactive canvas mount target */}
         <div
           ref={stageRef}
           tabIndex={0}
@@ -211,7 +232,6 @@ export const CatCard: React.FC<CatCardProps> = ({
           }`}
         />
 
-        {/* Minimalist glassmorphic loading screen while Three.js & fur textures prepare */}
         {isLoading && (
           <div
             role="status"
@@ -245,7 +265,6 @@ export const CatCard: React.FC<CatCardProps> = ({
           </div>
         )}
 
-        {/* Graceful fallback when WebGL is unavailable */}
         {isUnavailable && (
           <div className="absolute inset-0 z-10 flex h-full w-full flex-col items-center justify-center gap-1.5 px-6 text-center">
             <p className="text-sm font-medium text-slate-200">
@@ -258,7 +277,6 @@ export const CatCard: React.FC<CatCardProps> = ({
         )}
       </div>
 
-      {/* Unobtrusive bottom interaction hint (shown once 3D scene is ready) */}
       {isReady && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-3 sm:pb-3.5">
           <p

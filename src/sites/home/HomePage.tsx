@@ -179,13 +179,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        <div
-          role="tabpanel"
-          id={`cat-tabpanel-${activeCat.id}`}
-          aria-labelledby={catList.length > 1 ? `cat-tab-${activeCat.id}` : undefined}
-        >
-          <CatCard key={activeCat.id} config={activeCat} />
-        </div>
+        {activeCat && (
+          <div
+            role="tabpanel"
+            id={`cat-tabpanel-${activeCat.id}`}
+            aria-labelledby={catList.length > 1 ? `cat-tab-${activeCat.id}` : undefined}
+          >
+            <CatCard config={activeCat} />
+          </div>
+        )}
       </main>
     </div>
   );

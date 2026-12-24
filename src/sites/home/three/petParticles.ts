@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHeartParticleTexture, createSparkleParticleTexture } from './sharedTextures';
+import { getSharedHeartParticleTexture, getSharedSparkleParticleTexture } from './sharedTextures';
 
 interface FloatingParticle {
   sprite: THREE.Sprite;
@@ -40,8 +40,8 @@ export class PetFeedbackSystem {
   private rippleCooldown = 0;
 
   constructor(maxParticles = 24, maxRipples = 4) {
-    this.heartTex = createHeartParticleTexture();
-    this.sparkleTex = createSparkleParticleTexture();
+    this.heartTex = getSharedHeartParticleTexture();
+    this.sparkleTex = getSharedSparkleParticleTexture();
 
     for (let i = 0; i < maxParticles; i++) {
       const isHeart = i % 3 !== 2;
@@ -198,8 +198,7 @@ export class PetFeedbackSystem {
   }
 
   dispose(): void {
-    this.heartTex.dispose();
-    this.sparkleTex.dispose();
+    // Shared heart/sparkle textures live in the module cache across cat switches
     this.rippleGeom.dispose();
     for (const p of this.particles) p.material.dispose();
     for (const r of this.ripples) r.material.dispose();

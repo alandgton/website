@@ -234,9 +234,9 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
     const list: ComputedLineEntry[] = [];
 
     itinerary.forEach((leg, index) => {
-      const sourceCity = cities[leg.source];
-      const destCity = cities[leg.dest];
-      if (!sourceCity || !destCity) return;
+      const sourceNode = projectedCities[leg.source];
+      const destNode = projectedCities[leg.dest];
+      if (!sourceNode || !destNode) return;
 
       const isBidirectional = directedPairs.has(`${leg.dest}__${leg.source}`);
       const parallelOffsetPx = isBidirectional
@@ -249,14 +249,16 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
       const destPinR = (destBaseR + 0.75) * invScale;
 
       const line = computeDirectionalTransitLine(
-        sourceCity.coordinates,
-        destCity.coordinates,
+        sourceNode.city.coordinates,
+        destNode.city.coordinates,
         projection,
         mapConfig.width,
         parallelOffsetPx,
         mapConfig.antimeridianThresholdRatio,
         sourcePinR,
-        destPinR
+        destPinR,
+        [sourceNode.x, sourceNode.y],
+        [destNode.x, destNode.y]
       );
       if (line) {
         list.push({ leg, index, line });
@@ -265,13 +267,13 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
 
     return list;
   }, [
-    cities,
     cityViewMeta,
     invScale,
     itinerary,
     mapConfig.antimeridianThresholdRatio,
     mapConfig.bidirectionalParallelOffset,
     mapConfig.width,
+    projectedCities,
     projection,
   ]);
 

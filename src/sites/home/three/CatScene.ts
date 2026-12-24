@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { CatCoatPalette, CatId } from '../config/home.config';
 import { buildCatRig, type CatRig, type PetZone } from './buildCatRig';
+import { loadCatDefinition } from './cats';
 import { PetFeedbackSystem } from './petParticles';
+import { clamp } from './sharedTextures';
 
 export type CatMood = 'relaxed' | 'curious' | 'purring' | 'blissful';
 
 export interface CatSceneStatus {
   mood: CatMood;
-  isPetting: boolean;
   isOrbited: boolean;
   hasInteracted: boolean;
 }
@@ -30,14 +31,11 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
 /**
  * Self-contained Three.js scene controller for interactive /home/ cats.
- * Handles studio lighting, raycast stroke-to-pet interaction, turntable camera orbit,
- * spring-damped feline animation, pooled visual feedback, and clean resource disposal.
+ * Reuses a single WebGLRenderer/context across Candy <-> Gilbert switches,
+ * handles studio lighting, raycast proxy petting, turntable orbit, spring-damped
+ * feline animation, pooled visual feedback, and full GPU resource disposal.
  */
 export class CatScene {
   private readonly container: HTMLElement;
@@ -46,10 +44,14 @@ export class CatScene {
   private readonly scene: THREE.Scene;
   private readonly envRenderTarget: THREE.WebGLRenderTarget;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly rig: CatRig;
   private readonly feedback: PetFeedbackSystem;
+  private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly fillLight: THREE.PointLight;
   private readonly touchGlowLight: THREE.PointLight;
+  private rig: CatRig | null = null;
+  private catSwitchSeq = 0;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -70,7 +72,10 @@ export class CatScene {
   private pitch = DEFAULT_PITCH;
   private targetYaw = DEFAULT_YAW;
   private targetPitch = DEFAULT_PITCH;
-  private cameraDistance = 3.25;
+  private cameraDistance = 3.85;
+  private lastAppliedYaw = NaN;
+  private lastAppliedPitch = NaN;
+  private lastAppliedDist = NaN;
 
   // Pointer & petting interaction state
   private dragMode: 'none' | 'pet' | 'orbit' = 'none';
@@ -115,7 +120,6 @@ export class CatScene {
   // Discrete React HUD status tracking (zero per-frame React re-renders)
   private lastEmittedStatus: CatSceneStatus = {
     mood: 'relaxed',
-    isPetting: false,
     isOrbited: false,
     hasInteracted: false,
   };
@@ -138,125 +142,176 @@ export class CatScene {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.5 : 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    try {
+      this.renderer.setPixelRatio(
+        Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.5 : 2),
+      );
+      this.renderer.setSize(width, height, false);
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.08;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    const canvas = this.renderer.domElement;
-    canvas.style.display = 'block';
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.touchAction = 'none';
-    canvas.style.userSelect = 'none';
-    canvas.style.cursor = 'grab';
-    canvas.setAttribute(
-      'aria-label',
-      `Interactive 3D ${(options.coatLabel ?? 'cat').toLowerCase()} cat — stroke to pet or drag outside to rotate`,
-    );
-    this.container.appendChild(canvas);
+      const canvas = this.renderer.domElement;
+      canvas.style.display = 'block';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.touchAction = 'none';
+      canvas.style.userSelect = 'none';
+      canvas.style.cursor = 'grab';
+      canvas.setAttribute(
+        'aria-label',
+        `Interactive 3D ${(options.coatLabel ?? 'cat').toLowerCase()} cat — stroke to pet or drag outside to rotate`,
+      );
+      this.container.appendChild(canvas);
 
-    // --- Lightweight Procedural Studio Environment (soft corneal & fur sheen reflections) ---
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#141c2f');
-    const softboxTop = new THREE.Mesh(
-      new THREE.PlaneGeometry(8, 8),
-      new THREE.MeshBasicMaterial({ color: '#fff3e4', side: THREE.DoubleSide }),
-    );
-    softboxTop.position.set(2, 5, 3);
-    softboxTop.lookAt(0, 0, 0);
-    envScene.add(softboxTop);
-    const softboxRim = new THREE.Mesh(
-      new THREE.PlaneGeometry(6, 6),
-      new THREE.MeshBasicMaterial({ color: '#7dd3fc', side: THREE.DoubleSide }),
-    );
-    softboxRim.position.set(-4, 2.5, -4);
-    softboxRim.lookAt(0, 0, 0);
-    envScene.add(softboxRim);
-    this.envRenderTarget = pmrem.fromScene(envScene, 0.04);
-    this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.42;
-    softboxTop.geometry.dispose();
-    (softboxTop.material as THREE.Material).dispose();
-    softboxRim.geometry.dispose();
-    (softboxRim.material as THREE.Material).dispose();
-    pmrem.dispose();
+      // --- Lightweight Procedural Studio Environment ---
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color('#141c2f');
+      const softboxTop = new THREE.Mesh(
+        new THREE.PlaneGeometry(8, 8),
+        new THREE.MeshBasicMaterial({ color: '#fff3e4', side: THREE.DoubleSide }),
+      );
+      softboxTop.position.set(2, 5, 3);
+      softboxTop.lookAt(0, 0, 0);
+      envScene.add(softboxTop);
+      const softboxRim = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 6),
+        new THREE.MeshBasicMaterial({ color: '#7dd3fc', side: THREE.DoubleSide }),
+      );
+      softboxRim.position.set(-4, 2.5, -4);
+      softboxRim.lookAt(0, 0, 0);
+      envScene.add(softboxRim);
+      this.envRenderTarget = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = this.envRenderTarget.texture;
+      this.scene.environmentIntensity = 0.42;
+      softboxTop.geometry.dispose();
+      (softboxTop.material as THREE.Material).dispose();
+      softboxRim.geometry.dispose();
+      (softboxRim.material as THREE.Material).dispose();
+      pmrem.dispose();
 
-    // --- Natural Daylight Window + Soft Rim Studio Lighting ---
-    const hemiLight = new THREE.HemisphereLight('#edf3ff', '#222736', 1.02);
-    this.scene.add(hemiLight);
+      // --- Natural Daylight Window + Soft Rim Studio Lighting ---
+      this.hemiLight = new THREE.HemisphereLight('#edf3ff', '#222736', 1.02);
+      this.scene.add(this.hemiLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff8ef', 1.82);
-    keyLight.position.set(2.4, 3.7, 3.1);
-    keyLight.castShadow = true;
-    const shadowSize = isCompactViewport ? 512 : 1024;
-    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-    keyLight.shadow.camera.near = 1.0;
-    keyLight.shadow.camera.far = 10.0;
-    keyLight.shadow.camera.left = -1.8;
-    keyLight.shadow.camera.right = 1.8;
-    keyLight.shadow.camera.top = 2.0;
-    keyLight.shadow.camera.bottom = -1.2;
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.normalBias = 0.028;
-    this.keyLight = keyLight;
-    this.scene.add(keyLight);
+      this.keyLight = new THREE.DirectionalLight('#fff8ef', 1.82);
+      this.keyLight.position.set(2.4, 3.7, 3.1);
+      this.keyLight.castShadow = true;
+      const shadowSize = isCompactViewport ? 512 : 1024;
+      this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+      this.keyLight.shadow.camera.near = 1.0;
+      this.keyLight.shadow.camera.far = 10.0;
+      this.keyLight.shadow.camera.left = -1.8;
+      this.keyLight.shadow.camera.right = 1.8;
+      this.keyLight.shadow.camera.top = 2.0;
+      this.keyLight.shadow.camera.bottom = -1.2;
+      this.keyLight.shadow.bias = -0.0004;
+      this.keyLight.shadow.normalBias = 0.028;
+      this.scene.add(this.keyLight);
 
-    // Soft daylight skylight rim tracing the volumetric fur silhouette & keeping dorsal/aerial colors true
-    const rimLight = new THREE.DirectionalLight('#c4dbf8', 1.05);
-    rimLight.position.set(-2.4, 3.0, -2.5);
-    this.scene.add(rimLight);
+      this.rimLight = new THREE.DirectionalLight('#c4dbf8', 1.05);
+      this.rimLight.position.set(-2.4, 3.0, -2.5);
+      this.scene.add(this.rimLight);
 
-    // Gentle warm front bounce so snowy chest fur & muzzle details stay crisp
-    const fillLight = new THREE.PointLight('#f7e8d4', 0.44, 6, 1.4);
-    fillLight.position.set(-1.3, 0.85, 2.1);
-    this.scene.add(fillLight);
+      this.fillLight = new THREE.PointLight('#f7e8d4', 0.44, 6, 1.4);
+      this.fillLight.position.set(-1.3, 0.85, 2.1);
+      this.scene.add(this.fillLight);
 
-    // Subtle warm point light glowing softly beneath your hand while stroking
-    this.touchGlowLight = new THREE.PointLight('#ffe0c2', 0, 1.35, 1.8);
-    this.scene.add(this.touchGlowLight);
+      this.touchGlowLight = new THREE.PointLight('#ffe0c2', 0, 1.35, 1.8);
+      this.scene.add(this.touchGlowLight);
 
-    // --- Build Sculpted Cat Rig & Feedback Pool ---
-    this.rig = buildCatRig(options.palette, isCompactViewport, options.catId ?? 'candy');
+      this.feedback = new PetFeedbackSystem(24, 4);
+      this.scene.add(this.feedback.group);
+
+      this.applyCameraTransform(true);
+
+      // --- Event Listeners & Observers ---
+      canvas.addEventListener('pointerdown', this.handlePointerDown);
+      canvas.addEventListener('pointermove', this.handlePointerMove);
+      canvas.addEventListener('pointerup', this.handlePointerUp);
+      canvas.addEventListener('pointercancel', this.handlePointerUp);
+      canvas.addEventListener('pointerleave', this.handlePointerLeave);
+      canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+      canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+
+      this.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          this.isVisible = entry ? entry.isIntersecting : true;
+          this.syncAnimationLoop();
+        },
+        { threshold: 0.05 },
+      );
+      this.intersectionObserver.observe(this.container);
+    } catch (err) {
+      if (this.renderer.domElement.parentElement === this.container) {
+        this.container.removeChild(this.renderer.domElement);
+      }
+      this.renderer.forceContextLoss();
+      this.renderer.dispose();
+      throw err;
+    }
+  }
+
+  /**
+   * Loads (lazily) and swaps the active cat rig while reusing the single WebGLRenderer context.
+   */
+  async setCat(catId: CatId, palette: CatCoatPalette, coatLabel: string): Promise<boolean> {
+    const seq = ++this.catSwitchSeq;
+    const def = await loadCatDefinition(catId);
+    if (this.isDisposed || seq !== this.catSwitchSeq) return false;
+
+    const isCompactViewport = window.innerWidth < 640;
+
+    if (this.rig) {
+      this.scene.remove(this.rig.root);
+      this.rig.dispose();
+      this.rig = null;
+    }
+
+    this.rig = buildCatRig(def, palette, isCompactViewport);
     this.scene.add(this.rig.root);
 
-    this.feedback = new PetFeedbackSystem(24, 4);
-    this.scene.add(this.feedback.group);
-
-    this.applyCameraTransform();
-
-    // --- Event Listeners & Observers ---
-    canvas.addEventListener('pointerdown', this.handlePointerDown);
-    canvas.addEventListener('pointermove', this.handlePointerMove);
-    canvas.addEventListener('pointerup', this.handlePointerUp);
-    canvas.addEventListener('pointercancel', this.handlePointerUp);
-    canvas.addEventListener('pointerleave', this.handlePointerLeave);
-    canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
-    canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
-    document.addEventListener('visibilitychange', this.handleVisibilityChange);
-
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
-    this.resizeObserver.observe(this.container);
-
-    this.intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        this.isVisible = entry ? entry.isIntersecting : true;
-        this.syncAnimationLoop();
-      },
-      { threshold: 0.05 },
+    this.renderer.domElement.setAttribute(
+      'aria-label',
+      `Interactive 3D ${coatLabel.toLowerCase()} cat — stroke to pet or drag outside to rotate`,
     );
-    this.intersectionObserver.observe(this.container);
 
-    // Render initial frame immediately and begin smooth loop
+    // Reset expressive channels cleanly for the newly loaded cat
+    this.yaw = DEFAULT_YAW;
+    this.pitch = DEFAULT_PITCH;
+    this.targetYaw = DEFAULT_YAW;
+    this.targetPitch = DEFAULT_PITCH;
+    this.purrLevel = 0;
+    this.activePetPulse = 0;
+    this.tailPlayPulse = 0;
+    this.strokeLeanX = 0;
+    this.strokeLeanY = 0;
+    this.headRotX = 0;
+    this.headRotY = 0;
+    this.headRotZ = 0;
+    this.squintAmount = 0;
+    this.earRelaxAmount = 0;
+    this.backArchAmount = 0;
+    this.glowIntensity = 0;
+    this.isHoveringCat = false;
+    this.hasInteracted = false;
+    this.dragMode = 'none';
+    this.activePointerId = null;
+    this.touchGlowLight.intensity = 0;
+
+    this.applyCameraTransform(true);
     this.renderer.render(this.scene, this.camera);
-    this.startLoop();
+    this.syncAnimationLoop();
+    this.emitStatusIfChanged();
+    return true;
   }
 
   /** Smoothly resets the camera back to the welcoming front-3/4 angle. */
@@ -267,6 +322,7 @@ export class CatScene {
 
   /** Programmatically triggers a gentle friendly pat (used by keyboard accessibility action). */
   triggerFriendlyPat(): void {
+    if (!this.rig) return;
     this.hasInteracted = true;
     this.activeZone = 'head';
     this.purrLevel = Math.min(1, this.purrLevel + 0.42);
@@ -281,7 +337,6 @@ export class CatScene {
   }
 
   private updateCameraDistanceForAspect(aspect: number): void {
-    // Balanced portrait framing for realistic adult feline proportions on desktop & mobile
     this.cameraDistance = aspect < 1.15 ? 4.35 : 3.85;
   }
 
@@ -289,11 +344,15 @@ export class CatScene {
     if (this.isDisposed) return;
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    const isCompactViewport = window.innerWidth < 640;
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.5 : 2),
+    );
     this.camera.aspect = width / height;
     this.updateCameraDistanceForAspect(width / height);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
-    this.applyCameraTransform();
+    this.applyCameraTransform(true);
   }
 
   private handleVisibilityChange = (): void => {
@@ -313,7 +372,7 @@ export class CatScene {
 
   private syncAnimationLoop(): void {
     if (this.isDisposed) return;
-    if (this.isVisible && !document.hidden) {
+    if (this.rig && this.isVisible && !document.hidden) {
       this.startLoop();
     } else {
       this.stopLoop();
@@ -345,6 +404,7 @@ export class CatScene {
   }
 
   private raycastCat(): { zone: PetZone; point: THREE.Vector3 } | null {
+    if (!this.rig) return null;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.rig.pettableMeshes, false);
     if (hits.length === 0) return null;
@@ -375,11 +435,9 @@ export class CatScene {
       this.tailPlayPulse = Math.min(1, this.tailPlayPulse + energy * 3.5);
     }
 
-    // Soft directional lean matching the user's hand stroke
     this.strokeLeanX = clamp(this.strokeLeanX + (dx / 120) * 0.45, -0.75, 0.75);
     this.strokeLeanY = clamp(this.strokeLeanY - (dy / 120) * 0.4, -0.6, 0.6);
 
-    // Emit warm hearts / sparkles smoothly spaced along the stroke distance
     this.strokeParticleAccum += dist * intensityScale;
     const emitThreshold = this.purrLevel > 0.6 ? 42 : 60;
     if (this.strokeParticleAccum >= emitThreshold) {
@@ -392,7 +450,7 @@ export class CatScene {
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (this.isDisposed) return;
+    if (this.isDisposed || !this.rig) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
     this.hasPointerInCanvas = true;
@@ -431,7 +489,7 @@ export class CatScene {
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (this.isDisposed) return;
+    if (this.isDisposed || !this.rig) return;
     this.hasPointerInCanvas = true;
 
     const dx = e.clientX - this.lastClientX;
@@ -455,13 +513,11 @@ export class CatScene {
         this.isHoveringCat = true;
         this.applyPetStroke(hit.zone, hit.point, dx, dy, 1.15);
       } else {
-        // Gentle forgiveness if stroke briefly skirts past the ear/head silhouette
         this.isHoveringCat = false;
       }
       return;
     }
 
-    // Idle hover state on desktop: cursor tracks cat & gentle hover-stroking also pets!
     if (hit) {
       this.isHoveringCat = true;
       this.renderer.domElement.style.cursor = 'pointer';
@@ -484,7 +540,6 @@ export class CatScene {
       this.pointerMoveAccum < 14;
 
     if (wasQuickPat) {
-      // Affectionate quick pat / nose boop reward
       this.purrLevel = Math.min(1, this.purrLevel + 0.24);
       this.activePetPulse = Math.max(this.activePetPulse, 0.78);
       this.feedback.emitAt(this.lastHitWorld, true);
@@ -512,7 +567,19 @@ export class CatScene {
     }
   };
 
-  private applyCameraTransform(): void {
+  private applyCameraTransform(force = false): void {
+    if (
+      !force &&
+      Math.abs(this.yaw - this.lastAppliedYaw) < 1e-4 &&
+      Math.abs(this.pitch - this.lastAppliedPitch) < 1e-4 &&
+      Math.abs(this.cameraDistance - this.lastAppliedDist) < 1e-4
+    ) {
+      return;
+    }
+    this.lastAppliedYaw = this.yaw;
+    this.lastAppliedPitch = this.pitch;
+    this.lastAppliedDist = this.cameraDistance;
+
     const cosPitch = Math.cos(this.pitch);
     const cx = LOOK_TARGET.x + Math.sin(this.yaw) * cosPitch * this.cameraDistance;
     const cy = LOOK_TARGET.y + Math.sin(this.pitch) * this.cameraDistance;
@@ -531,7 +598,6 @@ export class CatScene {
   private emitStatusIfChanged(): void {
     if (!this.onStatusChange) return;
     const mood = this.computeMood();
-    const isPetting = this.dragMode === 'pet' || this.activePetPulse > 0.25;
     const isOrbited =
       Math.abs(this.targetYaw - DEFAULT_YAW) > 0.08 ||
       Math.abs(this.targetPitch - DEFAULT_PITCH) > 0.08;
@@ -539,13 +605,11 @@ export class CatScene {
     const prev = this.lastEmittedStatus;
     if (
       prev.mood !== mood ||
-      prev.isPetting !== isPetting ||
       prev.isOrbited !== isOrbited ||
       prev.hasInteracted !== this.hasInteracted
     ) {
       this.lastEmittedStatus = {
         mood,
-        isPetting,
         isOrbited,
         hasInteracted: this.hasInteracted,
       };
@@ -567,9 +631,11 @@ export class CatScene {
   };
 
   private updateAnimation(dt: number): void {
+    const rig = this.rig;
+    if (!rig) return;
     const t = this.elapsedTime;
 
-    // 1. Smoothly damp turntable camera orbit
+    // 1. Smoothly damp turntable camera orbit (skipped when settled)
     this.yaw = damp(this.yaw, this.targetYaw, 8.5, dt);
     this.pitch = damp(this.pitch, this.targetPitch, 8.5, dt);
     this.applyCameraTransform();
@@ -583,7 +649,7 @@ export class CatScene {
     this.strokeLeanX = damp(this.strokeLeanX, 0, 4.2, dt);
     this.strokeLeanY = damp(this.strokeLeanY, 0, 4.2, dt);
 
-    // 3. Calm phase-continuous breathing + subtle cozy purr micro-vibration when happy
+    // 3. Calm phase-continuous breathing + subtle cozy purr micro-vibration
     const breathFreq = 1.9 + this.purrLevel * 0.65;
     this.breathPhase += dt * breathFreq;
     const breathWave = Math.sin(this.breathPhase);
@@ -594,24 +660,23 @@ export class CatScene {
     const purrJitter =
       this.purrLevel > 0.18 ? Math.sin(t * 46) * 0.0024 * this.purrLevel : 0;
 
-    this.rig.bodyGroup.scale.set(
+    rig.bodyGroup.scale.set(
       1 + breathWave * 0.012 - this.backArchAmount * 0.35 + purrJitter,
       1 - breathWave * 0.009 + this.backArchAmount,
       1 + breathWave * 0.014 + purrJitter,
     );
-    this.rig.bodyGroup.position.y = this.backArchAmount * 0.12;
-    this.rig.bodyGroup.rotation.x = -this.backArchAmount * 0.65;
+    rig.bodyGroup.position.y = this.backArchAmount * 0.12;
+    rig.bodyGroup.rotation.x = -this.backArchAmount * 0.65;
 
-    // Subtle contented front-paw "biscuit kneading" micro-shifts while deeply purring
-    const pawRestY = this.rig.frontPawRestY;
+    const pawRestY = rig.frontPawRestY;
     if (this.purrLevel > 0.45) {
       const kneadAmt = (this.purrLevel - 0.45) / 0.55;
       const kneadWave = Math.sin(t * 4.2);
-      this.rig.leftFrontPawPivot.position.y = pawRestY + Math.max(0, kneadWave) * 0.014 * kneadAmt;
-      this.rig.rightFrontPawPivot.position.y = pawRestY + Math.max(0, -kneadWave) * 0.014 * kneadAmt;
+      rig.leftFrontPawPivot.position.y = pawRestY + Math.max(0, kneadWave) * 0.014 * kneadAmt;
+      rig.rightFrontPawPivot.position.y = pawRestY + Math.max(0, -kneadWave) * 0.014 * kneadAmt;
     } else {
-      this.rig.leftFrontPawPivot.position.y = damp(this.rig.leftFrontPawPivot.position.y, pawRestY, 8, dt);
-      this.rig.rightFrontPawPivot.position.y = damp(this.rig.rightFrontPawPivot.position.y, pawRestY, 8, dt);
+      rig.leftFrontPawPivot.position.y = damp(rig.leftFrontPawPivot.position.y, pawRestY, 8, dt);
+      rig.rightFrontPawPivot.position.y = damp(rig.rightFrontPawPivot.position.y, pawRestY, 8, dt);
     }
 
     // 4. Expressive Head Tracking & Affectionate Petting Lean
@@ -620,7 +685,6 @@ export class CatScene {
     let targetHeadZ = Math.sin(t * 0.68) * 0.025;
 
     if (this.hasPointerInCanvas && this.dragMode !== 'orbit') {
-      // Curious gaze following the pointer
       const followStrength = this.purrLevel > 0.5 ? 0.12 : 0.24;
       targetHeadY += this.hoveredPointerX * followStrength;
       targetHeadX += -this.hoveredPointerY * followStrength * 0.65;
@@ -629,21 +693,17 @@ export class CatScene {
     if (this.activePetPulse > 0.05 || this.purrLevel > 0.25) {
       const p = Math.max(this.activePetPulse, this.purrLevel * 0.68);
       if (this.activeZone === 'chin') {
-        // Lift chin blissfully upward for chin scratches
         targetHeadX = -0.26 * p + this.strokeLeanY * 0.12;
         targetHeadY += this.strokeLeanX * 0.22;
         targetHeadZ = -this.strokeLeanX * 0.22 + Math.sin(t * 2.6) * 0.06 * p;
       } else if (this.activeZone === 'head') {
-        // Lean warmly upward/sideways into forehead & crown pets
         targetHeadX = -0.10 * p + this.strokeLeanY * 0.16;
         targetHeadY += this.strokeLeanX * 0.26;
         targetHeadZ = -this.strokeLeanX * 0.30 + Math.sin(t * 2.2) * 0.08 * p;
       } else if (this.activeZone === 'tail') {
-        // Playful curious glance back toward its right-side tail
         targetHeadY += 0.34 * Math.max(this.tailPlayPulse, p * 0.6);
         targetHeadZ += -0.14 * Math.max(this.tailPlayPulse, p * 0.6);
       } else {
-        // Back strokes: gentle happy head tilt & slight forward press
         targetHeadX = 0.05 * p + Math.sin(t * 2.0) * 0.03 * p;
         targetHeadZ = Math.sin(t * 1.9) * 0.11 * p - this.strokeLeanX * 0.16;
       }
@@ -652,16 +712,15 @@ export class CatScene {
     this.headRotX = damp(this.headRotX, clamp(targetHeadX, -0.36, 0.28), 7.5, dt);
     this.headRotY = damp(this.headRotY, clamp(targetHeadY, -0.52, 0.52), 7.5, dt);
     this.headRotZ = damp(this.headRotZ, clamp(targetHeadZ, -0.34, 0.34), 7.5, dt);
-    this.rig.headPivot.rotation.set(this.headRotX, this.headRotY, this.headRotZ);
+    rig.headPivot.rotation.set(this.headRotX, this.headRotY, this.headRotZ);
 
-    // 5. Realistic Animated Furry Eyelids: Calm Gaze, Natural Blinking & Blissful Feline Slow-Blink
+    // 5. Realistic Animated Furry Eyelids
     const targetSquint =
       this.purrLevel > 0.24 || this.activePetPulse > 0.32
         ? clamp((this.purrLevel - 0.14) * 1.35 + this.activePetPulse * 0.5, 0, 1)
         : 0;
     this.squintAmount = damp(this.squintAmount, targetSquint, 7.2, dt);
 
-    // Periodic natural blink when awake
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0 && this.squintAmount < 0.35) {
       this.blinkPhase = 1.0;
@@ -672,27 +731,24 @@ export class CatScene {
     }
     const blinkClose = this.blinkPhase > 0 ? Math.sin(this.blinkPhase * Math.PI) : 0;
 
-    // Subtle iris gaze tracking toward pointer
     const targetGazeX = this.hasPointerInCanvas ? this.hoveredPointerX * 0.14 : 0;
     const targetGazeY = this.hasPointerInCanvas ? -this.hoveredPointerY * 0.09 : 0;
     this.eyeGazeX = damp(this.eyeGazeX, targetGazeX, 10, dt);
     this.eyeGazeY = damp(this.eyeGazeY, targetGazeY, 10, dt);
 
-    this.rig.leftEyeBall.rotation.set(this.eyeGazeY, this.eyeGazeX, 0);
-    this.rig.rightEyeBall.rotation.set(this.eyeGazeY, this.eyeGazeX, 0);
+    rig.leftEyeBall.rotation.set(this.eyeGazeY, this.eyeGazeX, 0);
+    rig.rightEyeBall.rotation.set(this.eyeGazeY, this.eyeGazeX, 0);
 
-    // Upper eyelid sweeps smoothly from natural feline almond open (-0.64) -> soft blissful close (+0.16)
-    // Lower eyelid gently lifts from calm open (+0.68) -> blissful closed smile (+0.20)
     const closeFactor = Math.max(blinkClose, this.squintAmount * 0.94);
     const upperLidRotX = -0.64 + closeFactor * 0.80;
     const lowerLidRotX = 0.68 - (this.squintAmount * 0.48 + blinkClose * 0.16);
 
-    this.rig.leftUpperLid.rotation.x = upperLidRotX;
-    this.rig.rightUpperLid.rotation.x = upperLidRotX;
-    this.rig.leftLowerLid.rotation.x = lowerLidRotX;
-    this.rig.rightLowerLid.rotation.x = lowerLidRotX;
+    rig.leftUpperLid.rotation.x = upperLidRotX;
+    rig.rightUpperLid.rotation.x = upperLidRotX;
+    rig.leftLowerLid.rotation.x = lowerLidRotX;
+    rig.rightLowerLid.rotation.x = lowerLidRotX;
 
-    // 6. Articulated Ears: Natural Relaxed Tilt + Occasional Idle Ear Twitches
+    // 6. Articulated Ears
     this.earTwitchTimer -= dt;
     if (this.earTwitchTimer <= 0) {
       this.earTwitchPhase = 1.0;
@@ -714,22 +770,22 @@ export class CatScene {
     const leftTwitch = this.earTwitchSide === 1 ? earTwitch : 0;
     const rightTwitch = this.earTwitchSide === -1 ? earTwitch : 0;
 
-    const earTiltZ = this.rig.earBaseTiltZ;
-    this.rig.leftEarPivot.rotation.set(
+    const earTiltZ = rig.earBaseTiltZ;
+    rig.leftEarPivot.rotation.set(
       0.08 - this.earRelaxAmount * 0.12 + curiousPerk,
       0.18 - this.earRelaxAmount * 0.14,
       -earTiltZ - this.earRelaxAmount * 0.24 + leftTwitch,
     );
-    this.rig.rightEarPivot.rotation.set(
+    rig.rightEarPivot.rotation.set(
       0.08 - this.earRelaxAmount * 0.12 + curiousPerk,
       -0.18 + this.earRelaxAmount * 0.14,
       earTiltZ + this.earRelaxAmount * 0.24 - rightTwitch,
     );
 
-    // 7. Continuous Smooth Procedural Tail Wave (phase-integrated & calm)
-    this.rig.updateTail(dt, this.purrLevel, this.tailPlayPulse);
+    // 7. Continuous Smooth Procedural Tail Wave
+    rig.updateTail(dt, this.purrLevel, this.tailPlayPulse);
 
-    // 8. Soft Warm Contact Glow Tracking Hand on Fur
+    // 8. Soft Warm Contact Glow
     const targetGlow = isActivelyTouching || this.activePetPulse > 0.2 ? 0.26 : 0;
     this.glowIntensity = damp(this.glowIntensity, targetGlow, 9.0, dt);
     this.touchGlowLight.intensity = this.glowIntensity;
@@ -745,6 +801,7 @@ export class CatScene {
   dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
+    this.catSwitchSeq++;
     this.stopLoop();
 
     const canvas = this.renderer.domElement;
@@ -760,10 +817,18 @@ export class CatScene {
     this.resizeObserver.disconnect();
     this.intersectionObserver.disconnect();
 
-    this.rig.dispose();
+    this.rig?.dispose();
+    this.rig = null;
     this.feedback.dispose();
+    this.hemiLight.dispose();
     this.keyLight.dispose();
+    this.rimLight.dispose();
+    this.fillLight.dispose();
+    this.touchGlowLight.dispose();
     this.envRenderTarget.dispose();
+    this.scene.environment = null;
+    this.scene.clear();
+    this.renderer.forceContextLoss();
     this.renderer.dispose();
     if (canvas.parentElement === this.container) {
       this.container.removeChild(canvas);

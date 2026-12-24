@@ -768,6 +768,7 @@ export const TierListPage: React.FC = () => {
         filename: `garden-leave-${activeCategory}-tierlist.png`,
         buckets: computed.buckets,
         showMeta: activeCategory === 'experiences',
+        watermark: 'alanton.at',
       });
     } finally {
       setIsExportingPng(false);
@@ -832,12 +833,16 @@ export const TierListPage: React.FC = () => {
           isEditMode ? 'pb-28 sm:pb-14' : 'pb-14'
         } space-y-3 sm:space-y-4 flex-1`}
       >
-        {/* Toast Banner */}
+        {/* Toast Banner (floats above sticky bottom Edit bar on mobile so feedback stays visible) */}
         {toast && (
           <div
             role="status"
             data-testid="status-toast"
-            className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-200 font-medium flex items-center justify-between gap-2"
+            className={`${
+              isEditMode
+                ? 'fixed left-3 right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 shadow-xl backdrop-blur-md bg-slate-900/95 sm:static sm:z-auto sm:shadow-none sm:backdrop-blur-none sm:bg-sky-500/10'
+                : 'bg-sky-500/10'
+            } rounded-xl border border-sky-500/40 px-3.5 py-2 text-xs text-sky-200 font-medium flex items-center justify-between gap-2`}
           >
             <span>{toast.message}</span>
             <div className="flex items-center gap-2 shrink-0">

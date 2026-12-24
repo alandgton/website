@@ -104,13 +104,17 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
       aria-modal="true"
       aria-label="Bulk Upload CSV or JSON"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-2xl space-y-4 my-auto"
+        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto sm:my-auto"
       >
+        <div
+          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
+          aria-hidden="true"
+        />
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -237,7 +241,7 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             placeholder={format === 'csv' ? SAMPLE_CSV_TEMPLATE : SAMPLE_JSON_TEMPLATE}
-            className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500"
+            className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 font-mono text-base sm:text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500"
           />
         </label>
 
@@ -292,13 +296,13 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition"
+            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-300 hover:text-white transition"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-xs transition"
+            className="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 min-h-[44px] sm:min-h-0 text-xs transition"
           >
             Import Items
           </button>

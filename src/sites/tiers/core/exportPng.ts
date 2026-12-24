@@ -6,14 +6,26 @@ export interface ExportPngOptions {
   filename: string;
   buckets: readonly TierBucket[];
   showMeta?: boolean;
+  watermark?: string;
 }
+
+const IMAGE_LOAD_TIMEOUT_MS = 5000;
+const MAX_CANVAS_PIXELS = 16_000_000;
 
 function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = window.setTimeout(() => finish(null), IMAGE_LOAD_TIMEOUT_MS);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
     img.src = src;
   });
 }
@@ -59,8 +71,9 @@ export async function exportTierBoardPng({
   filename,
   buckets,
   showMeta = true,
+  watermark = '',
 }: ExportPngOptions): Promise<void> {
-  const dpr = 2;
+  let dpr = 2;
   const boardWidth = 1120;
   const paddingX = 28;
   const paddingY = 26;
@@ -100,11 +113,19 @@ export async function exportTierBoardPng({
   const footerHeight = 32;
   const totalHeight = paddingY * 2 + headerHeight + totalRowsHeight + footerHeight;
 
+  if (boardWidth * totalHeight * dpr * dpr > MAX_CANVAS_PIXELS) {
+    dpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / (boardWidth * totalHeight)));
+  }
+
   const canvas = document.createElement('canvas');
-  canvas.width = boardWidth * dpr;
-  canvas.height = totalHeight * dpr;
+  canvas.width = Math.round(boardWidth * dpr);
+  canvas.height = Math.round(totalHeight * dpr);
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return;
+  }
 
   ctx.scale(dpr, dpr);
 
@@ -256,11 +277,17 @@ export async function exportTierBoardPng({
   ctx.fillStyle = '#64748b';
   ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
   ctx.textBaseline = 'top';
-  ctx.fillText(`${quotaText}   |   alanton.at`, paddingX, boardY + totalRowsHeight + 12);
+  ctx.fillText(
+    watermark ? `${quotaText}   |   ${watermark}` : quotaText,
+    paddingX,
+    boardY + totalRowsHeight + 12
+  );
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob((b) => resolve(b), 'image/png')
   );
+  canvas.width = 0;
+  canvas.height = 0;
   if (!blob) return;
 
   const url = URL.createObjectURL(blob);

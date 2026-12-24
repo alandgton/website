@@ -53,8 +53,29 @@ function buildMergedCityPhotos(): Record<string, CityPhotoConfig[]> {
 
 export const CITY_PHOTOS_CONFIG: Record<string, CityPhotoConfig[]> = buildMergedCityPhotos();
 
+const lowerLookupCache = new WeakMap<
+  Record<string, CityPhotoConfig[]>,
+  Map<string, CityPhotoConfig[]>
+>();
+
+function getLowerLookup(
+  photosMap: Record<string, CityPhotoConfig[]>
+): Map<string, CityPhotoConfig[]> {
+  let map = lowerLookupCache.get(photosMap);
+  if (map) return map;
+  map = new Map();
+  for (const [key, list] of Object.entries(photosMap)) {
+    const lowerKey = key.toLowerCase();
+    const normLower = normalizeCityKey(key).toLowerCase();
+    if (!map.has(lowerKey)) map.set(lowerKey, list);
+    if (!map.has(normLower)) map.set(normLower, list);
+  }
+  lowerLookupCache.set(photosMap, map);
+  return map;
+}
+
 /**
- * Case-insensitive & alias-aware lookup for a city's photo gallery.
+ * Case-insensitive & alias-aware O(1) lookup for a city's photo gallery.
  */
 export function getPhotosForCity(
   cityId: string | null | undefined,
@@ -66,11 +87,10 @@ export function getPhotosForCity(
   const normalizedKey = normalizeCityKey(cityId);
   if (photosMap[normalizedKey]) return photosMap[normalizedKey];
 
-  const normalizedLower = normalizedKey.toLowerCase();
-  for (const [key, list] of Object.entries(photosMap)) {
-    if (key.toLowerCase() === normalizedLower || normalizeCityKey(key).toLowerCase() === normalizedLower) {
-      return list;
-    }
-  }
-  return [];
+  const lowerMap = getLowerLookup(photosMap);
+  return (
+    lowerMap.get(normalizedKey.toLowerCase()) ??
+    lowerMap.get(cityId.trim().toLowerCase()) ??
+    []
+  );
 }
