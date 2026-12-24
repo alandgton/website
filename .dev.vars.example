@@ -1,0 +1,7 @@
+# Local development secrets for `npm run dev:pages` (wrangler pages dev).
+# Copy this file to `.dev.vars` (gitignored) and generate real values with:
+#   npm run tierlist:secrets
+# Never commit `.dev.vars` or production secrets to Git.
+
+TIERLIST_ADMIN_PASS_HASH=pbkdf2:100000:replace-with-salt:replace-with-hash
+TIERLIST_SESSION_SECRET=replace-with-random-64-char-hex-string

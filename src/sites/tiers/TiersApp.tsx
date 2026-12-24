@@ -5,12 +5,10 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
-  Globe,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
   ListOrdered,
-  MapPin,
   Plus,
   RotateCcw,
   Sparkles,
@@ -36,7 +34,7 @@ import {
   getMiddleInsertIndex,
 } from './core/tierDistributions';
 import { RankedItem, TierConfig } from './core/types';
-import { createGardenLeavePreset, createSampleItems } from './utils/sampleData';
+import { createSampleItems } from './utils/sampleData';
 import {
   clearTierSession,
   loadTierSession,
@@ -246,13 +244,6 @@ export const TiersApp: React.FC = () => {
     showToast(`Loaded ${sample.length} sample items`);
   };
 
-  const handleLoadGardenLeavePreset = (category: 'cities' | 'countries') => {
-    const preset = createGardenLeavePreset(category);
-    setItems(preset);
-    setHighlightItemId(null);
-    showToast(`Loaded ${preset.length} Garden Leave ${category}`);
-  };
-
   const handleExportJson = () => {
     setIsExportMenuOpen(false);
     const content = exportAssignmentsToJson(computed.assignments, config);
@@ -276,7 +267,7 @@ export const TiersApp: React.FC = () => {
     const snippet = JSON.stringify(entries, null, 2);
     try {
       await navigator.clipboard.writeText(snippet);
-      showToast('Copied ranked items for tierlist.config.ts');
+      showToast('Copied ranked items JSON');
     } catch {
       triggerTextDownload(snippet, 'ranked-items.json', 'application/json;charset=utf-8');
       showToast('Downloaded ranked items JSON');
@@ -390,7 +381,7 @@ export const TiersApp: React.FC = () => {
                     className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-300 hover:bg-slate-800 transition"
                   >
                     <Check className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                    <span>Copy Ranked Items (Config)</span>
+                    <span>Copy Ranked Items (JSON)</span>
                   </button>
                 </div>
               )}
@@ -532,26 +523,6 @@ export const TiersApp: React.FC = () => {
               >
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
                 <span>Load Sample Items</span>
-              </button>
-            </div>
-
-            <div className="pt-3 border-t border-slate-800/70 flex flex-wrap items-center justify-center gap-2 text-xs">
-              <span className="text-slate-500">Or seed from Garden Leave:</span>
-              <button
-                type="button"
-                onClick={() => handleLoadGardenLeavePreset('cities')}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 hover:bg-slate-800 px-2.5 py-1 text-slate-300 transition"
-              >
-                <MapPin className="h-3 w-3 text-sky-400" aria-hidden="true" />
-                <span>Visited Cities</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLoadGardenLeavePreset('countries')}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 hover:bg-slate-800 px-2.5 py-1 text-slate-300 transition"
-              >
-                <Globe className="h-3 w-3 text-sky-400" aria-hidden="true" />
-                <span>Visited Countries</span>
               </button>
             </div>
           </section>

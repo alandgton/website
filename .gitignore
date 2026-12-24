@@ -1,6 +1,9 @@
 node_modules/
 dist/
 .node/
+.wrangler/
+.dev.vars
+.d1-pull.sql
 .DS_Store
 *.local
 ARCHITECTURE_AND_LEARNINGS.md

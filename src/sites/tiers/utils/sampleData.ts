@@ -1,4 +1,3 @@
-import { resolveGardenLeaveTiers } from '../../gardenleave/tierlist/utils/resolveTravelTiers';
 import { generateItemId } from '../core/csvJsonCodec';
 import { RankedItem } from '../core/types';
 
@@ -105,17 +104,6 @@ export function createSampleItems(): RankedItem[] {
 
   return entries.map((entry, idx) => ({
     ...entry,
-    id: generateItemId(),
-    createdAt: base + idx,
-  }));
-}
-
-export function createGardenLeavePreset(category: 'cities' | 'countries'): RankedItem[] {
-  const resolved = resolveGardenLeaveTiers();
-  const base = Date.now();
-  const sourceItems = resolved[category].rankedItems;
-  return sourceItems.map((item, idx) => ({
-    ...item,
     id: generateItemId(),
     createdAt: base + idx,
   }));

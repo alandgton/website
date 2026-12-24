@@ -55,11 +55,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     setCountry(editingItem?.country ?? '');
     setError(null);
     setIsCompressing(false);
-
-    const timer = window.setTimeout(() => {
-      titleInputRef.current?.focus();
-    }, 30);
-    return () => window.clearTimeout(timer);
+    titleInputRef.current?.focus();
   }, [editingItem, isOpen]);
 
   useEffect(() => {

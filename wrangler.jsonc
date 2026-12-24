@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "website",
+  "compatibility_date": "2026-12-21",
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "TIERLIST_DB",
+      "database_name": "alanton-tierlist",
+      "database_id": "ec9e8fd4-7995-4413-b257-501000083103",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

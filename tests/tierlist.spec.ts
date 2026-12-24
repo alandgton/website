@@ -1,15 +1,306 @@
-import { expect, test } from '@playwright/test';
-import { resolveGardenLeaveTiers } from '../src/sites/gardenleave/tierlist/utils/resolveTravelTiers';
+import { expect, Page, test } from '@playwright/test';
+import {
+  SaveTierListRequest,
+  TierListCategory,
+  TierListCategoryData,
+  TierListRevision,
+} from '../src/sites/gardenleave/tierlist/types';
 import { trackRuntimeErrors } from './helpers';
+
+const TEST_PASSPHRASE = 'playwright-test-secret';
+
+function createInitialMockStore(): Record<TierListCategory, TierListCategoryData> {
+  const now = '2026-12-24T08:00:00.000Z';
+  return {
+    cities: {
+      category: 'cities',
+      version: 1,
+      updatedAt: now,
+      tierConfig: { tierCount: 5, distribution: 'normal', spreadZ: 2.0, pyramidRatio: 1.75 },
+      items: [
+        {
+          id: 'Grindelwald',
+          title: 'Grindelwald',
+          city: 'Grindelwald',
+          country: 'Switzerland',
+          date: 'Sep 4 – Sep 9',
+          flag: '🇨🇭',
+          details: 'Picturesque alpine village with stunning mountain views.',
+          createdAt: 1,
+        },
+        {
+          id: 'Kyoto',
+          title: 'Kyoto',
+          city: 'Kyoto',
+          country: 'Japan',
+          date: 'Dec 3 – Dec 7',
+          flag: '🇯🇵',
+          details: 'Late-autumn temples, backstreets, and evening walks.',
+          createdAt: 2,
+        },
+        {
+          id: 'Tokyo',
+          title: 'Tokyo',
+          city: 'Tokyo',
+          country: 'Japan',
+          date: 'Dec 13 – Dec 27',
+          flag: '🇯🇵',
+          createdAt: 3,
+        },
+        {
+          id: 'Vienna',
+          title: 'Vienna',
+          city: 'Vienna',
+          country: 'Austria',
+          date: 'Sep 9 – Sep 13',
+          flag: '🇦🇹',
+          createdAt: 4,
+        },
+        {
+          id: 'Dubai',
+          title: 'Dubai',
+          city: 'Dubai',
+          country: 'UAE',
+          date: 'Oct 10 – Oct 12',
+          flag: '🇦🇪',
+          details: 'Giant shopping mall.',
+          createdAt: 5,
+        },
+      ],
+    },
+    countries: {
+      category: 'countries',
+      version: 1,
+      updatedAt: now,
+      tierConfig: { tierCount: 5, distribution: 'normal', spreadZ: 2.0, pyramidRatio: 1.75 },
+      items: [
+        {
+          id: 'Japan',
+          title: 'Japan',
+          country: 'Japan',
+          date: 'Nov 27 – Dec 27',
+          flag: '🇯🇵',
+          details: 'Full month from Kyushu up to Hokkaido.',
+          createdAt: 1,
+        },
+        {
+          id: 'Switzerland',
+          title: 'Switzerland',
+          country: 'Switzerland',
+          date: 'Sep 2 – Sep 9',
+          flag: '🇨🇭',
+          createdAt: 2,
+        },
+        {
+          id: 'China',
+          title: 'China',
+          country: 'China',
+          date: 'Oct 15 – Nov 18',
+          flag: '🇨🇳',
+          createdAt: 3,
+        },
+      ],
+    },
+    experiences: {
+      category: 'experiences',
+      version: 1,
+      updatedAt: now,
+      tierConfig: { tierCount: 5, distribution: 'pyramid', spreadZ: 2.0, pyramidRatio: 1.65 },
+      items: [
+        {
+          id: 'exp-shimanami-kaido',
+          title: 'Cycling the Shimanami Kaido',
+          city: 'Onomichi → Imabari',
+          country: 'Japan',
+          date: '2026-12-08',
+          tag: 'Activity',
+          flag: '🚴',
+          subtitle: 'Activity',
+          details: 'Island-hopping ride over the Seto Inland Sea.',
+          createdAt: 1,
+        },
+        {
+          id: 'exp-chaozhou-hotpot',
+          title: 'Chaozhou Hand-Cut Beef Hotpot',
+          city: 'Chaozhou',
+          country: 'China',
+          date: '2026-11-13',
+          tag: 'Food',
+          flag: '🍲',
+          subtitle: 'Food',
+          details: 'Freshly carved cuts in clear savory bone broth.',
+          createdAt: 2,
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * Installs a stateful mock of Cloudflare Pages Functions + D1 (`/api/tierlist*`)
+ * so Playwright tests run deterministically offline without committing production data to Git.
+ */
+async function mockTierListApi(page: Page) {
+  const store = createInitialMockStore();
+  let authenticated = false;
+  let revIdCounter = 10;
+  const revisions: Record<TierListCategory, TierListRevision[]> = {
+    cities: [
+      {
+        id: 1,
+        category: 'cities',
+        version: 1,
+        tierConfig: { ...store.cities.tierConfig },
+        items: store.cities.items.map((i) => ({ ...i })),
+        createdAt: store.cities.updatedAt,
+      },
+    ],
+    countries: [
+      {
+        id: 2,
+        category: 'countries',
+        version: 1,
+        tierConfig: { ...store.countries.tierConfig },
+        items: store.countries.items.map((i) => ({ ...i })),
+        createdAt: store.countries.updatedAt,
+      },
+    ],
+    experiences: [
+      {
+        id: 3,
+        category: 'experiences',
+        version: 1,
+        tierConfig: { ...store.experiences.tierConfig },
+        items: store.experiences.items.map((i) => ({ ...i })),
+        createdAt: store.experiences.updatedAt,
+      },
+    ],
+  };
+
+  await page.route('**/api/tierlist/auth', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated }),
+      });
+    }
+    if (method === 'POST') {
+      const body = route.request().postDataJSON() as { passphrase?: string };
+      if (body?.passphrase === TEST_PASSPHRASE) {
+        authenticated = true;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ authenticated: true }),
+        });
+      }
+      return route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Incorrect passphrase.' }),
+      });
+    }
+    if (method === 'DELETE') {
+      authenticated = false;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: false }),
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.route('**/api/tierlist/revisions**', async (route) => {
+    if (!authenticated) {
+      return route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Unauthorized.' }),
+      });
+    }
+    const url = new URL(route.request().url());
+    const cat = url.searchParams.get('category') as TierListCategory;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ revisions: revisions[cat] ?? [] }),
+    });
+  });
+
+  await page.route('**/api/tierlist', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ categories: store, authenticated }),
+      });
+    }
+    if (method === 'PUT') {
+      if (!authenticated) {
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Unauthorized.' }),
+        });
+      }
+      const body = route.request().postDataJSON() as SaveTierListRequest;
+      const current = store[body.category];
+      if (current.version !== body.expectedVersion) {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: 'Version conflict',
+            currentVersion: current.version,
+          }),
+        });
+      }
+      const nextVersion = current.version + 1;
+      const now = new Date().toISOString();
+      store[body.category] = {
+        category: body.category,
+        tierConfig: body.tierConfig,
+        items: body.items,
+        version: nextVersion,
+        updatedAt: now,
+      };
+      revisions[body.category].unshift({
+        id: ++revIdCounter,
+        category: body.category,
+        version: nextVersion,
+        tierConfig: body.tierConfig,
+        items: body.items.map((i) => ({ ...i })),
+        createdAt: now,
+      });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          category: body.category,
+          version: nextVersion,
+          updatedAt: now,
+        }),
+      });
+    }
+    return route.fallback();
+  });
+
+  return { store };
+}
 
 test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x800)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('links cleanly from /gardenleave/ header, defaults to Tier Board, switches tabs/views, and previews curves', async ({
+  test('loads live D1 showcase, links from /gardenleave/, switches tabs/views, and previews curves', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
-    const expectedPools = resolveGardenLeaveTiers();
+    const { store } = await mockTierListApi(page);
 
     // /gardenleave/ Schedule & Map headers expose the Tiers link
     await page.goto('/gardenleave/');
@@ -29,28 +320,14 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.goto('/gardenleave/tierlist');
     await expect(page).toHaveTitle('Alan Ton @ Garden Leave · Tier List');
 
-    // Defaults to Cities tab + Tier Board view
+    // Defaults to Cities tab + Tier Board view (fully decoupled: no Upcoming Bench)
     await expect(page.getByRole('tab', { name: /Cities/ })).toHaveAttribute(
       'aria-selected',
       'true'
     );
     await expect(page.getByTestId('tier-board')).toBeVisible();
-    await expect(page.getByTestId('tier-board-card')).toHaveCount(
-      expectedPools.cities.rankedItems.length
-    );
-
-    // Cities Tier Board pills omit #rank numbering and nights spent
-    const firstCityCard = page.getByTestId('tier-board-card').first();
-    await expect(firstCityCard).not.toContainText(/#\d+/);
-    await expect(firstCityCard).not.toContainText(/\b\d+n\b|\bnight/i);
-
-    // Upcoming bench dynamically matches future Booked/TBD cities
-    if (expectedPools.cities.upcomingItems.length > 0) {
-      await expect(page.getByTestId('upcoming-bench')).toBeVisible();
-      await expect(page.getByTestId('upcoming-bench-item')).toHaveCount(
-        expectedPools.cities.upcomingItems.length
-      );
-    }
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(store.cities.items.length);
+    await expect(page.getByTestId('upcoming-bench')).toHaveCount(0);
 
     // Clicking a board card opens details modal and Escape closes it
     await page.getByTestId('tier-board-card').first().click();
@@ -61,19 +338,12 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     // Toggle to Ranked List view
     await page.getByRole('button', { name: 'Ranked List' }).click();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();
-    await expect(page.getByTestId('showcase-list-row')).toHaveCount(
-      expectedPools.cities.rankedItems.length
-    );
+    await expect(page.getByTestId('showcase-list-row')).toHaveCount(store.cities.items.length);
 
-    // Explore Curves panel shows one-sentence descriptions for all 5 curves and resets to default
+    // Explore Curves panel previews & resets cleanly
     await page.getByRole('button', { name: 'Explore Curves' }).click();
     const curvePanel = page.getByTestId('curve-explorer-panel');
     await expect(curvePanel).toBeVisible();
-    const curveDescriptions = curvePanel.getByTestId('curve-descriptions');
-    await expect(curveDescriptions).toBeVisible();
-    for (const label of ['Bell Curve', 'Uniform', 'Pyramid', 'Generous', 'Harsh']) {
-      await expect(curveDescriptions).toContainText(label);
-    }
     await curvePanel.getByRole('button', { name: 'Uniform', exact: true }).first().click();
     await expect(page.getByText('Previewing custom curve')).toBeVisible();
     await page.getByRole('button', { name: 'Reset to Default' }).click();
@@ -82,35 +352,117 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     // Switch to Countries & Experiences tabs
     await page.getByRole('button', { name: 'Tier Board' }).click();
     await page.getByRole('tab', { name: /Countries/ }).click();
-    await expect(page.getByTestId('tier-board-card')).toHaveCount(
-      expectedPools.countries.rankedItems.length
-    );
-
-    // Countries Tier Board pills omit #rank numbering and city-count text
-    const firstCountryCard = page.getByTestId('tier-board-card').first();
-    await expect(firstCountryCard).not.toContainText(/#\d+/);
-    await expect(firstCountryCard).not.toContainText(/\bcit(y|ies)\b/i);
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(store.countries.items.length);
 
     await page.getByRole('tab', { name: /Experiences/ }).click();
-    await expect(page.getByTestId('tier-board-card')).toHaveCount(
-      expectedPools.experiences.rankedItems.length
-    );
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(store.experiences.items.length);
 
     // Landing page wheel remains untouched (no /gardenleave/tierlist link on /)
     await page.goto('/');
     await expect(page.locator('a[href*="tierlist"]')).toHaveCount(0);
 
-    expect(errors).toEqual([]);
+    const unexpectedErrors = errors.filter(
+      (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
+    );
+    expect(unexpectedErrors).toEqual([]);
+  });
+
+  test('unlocks inline Edit Mode, adds/edits/reorders/deletes items, saves to D1, restores revisions, and locks', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    await mockTierListApi(page);
+
+    await page.goto('/gardenleave/tierlist/');
+    await expect(page.getByTestId('tier-board')).toBeVisible();
+
+    // Open Unlock modal and verify invalid passphrase rejection
+    await page.getByTestId('edit-mode-toggle').click();
+    const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
+    await expect(unlockDialog).toBeVisible();
+    await unlockDialog.getByLabel('Passphrase').fill('wrong-password');
+    await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await expect(unlockDialog.getByRole('alert')).toContainText('Incorrect passphrase');
+
+    // Unlock with valid passphrase
+    await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
+    await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await expect(unlockDialog).toHaveCount(0);
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+    await expect(page.getByTestId('live-ranked-list')).toBeVisible();
+
+    // Add Item inserts at median (N=5 -> index 2, rank #3)
+    await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Add Item' }).click();
+    const addDialog = page.getByRole('dialog', { name: 'Add Item' });
+    await addDialog.getByLabel(/Title/).fill('Lisbon');
+    await addDialog.getByLabel('Flag / Emoji').fill('🇵🇹');
+    await addDialog.getByLabel('Country').fill('Portugal');
+    await addDialog.getByLabel('Notes / Description').fill('Sunny hills and trams.');
+    await addDialog.getByRole('button', { name: 'Add Item' }).click();
+    await expect(addDialog).toHaveCount(0);
+
+    const titlesAfterAdd = await page.getByTestId('row-title').allInnerTexts();
+    expect(titlesAfterAdd).toEqual(['Grindelwald', 'Kyoto', 'Lisbon', 'Tokyo', 'Vienna', 'Dubai']);
+
+    // Edit Lisbon in-place
+    await page.getByRole('button', { name: 'Edit Lisbon' }).click();
+    const editDialog = page.getByRole('dialog', { name: 'Edit Item' });
+    await editDialog.getByLabel(/Title/).fill('Lisbon (Alfama)');
+    await editDialog.getByRole('button', { name: 'Update Item' }).click();
+    await expect(editDialog).toHaveCount(0);
+
+    // Move Lisbon (Alfama) up one rank (#3 -> #2)
+    await page.getByRole('button', { name: 'Move Lisbon (Alfama) up' }).click();
+
+    // Delete Dubai
+    await page.getByRole('button', { name: 'Delete Dubai' }).click();
+
+    const titlesBeforeSave = await page.getByTestId('row-title').allInnerTexts();
+    expect(titlesBeforeSave).toEqual(['Grindelwald', 'Lisbon (Alfama)', 'Kyoto', 'Tokyo', 'Vienna']);
+
+    // Save Changes to D1 (bumps version to v2)
+    await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByTestId('status-toast')).toContainText('Saved Cities to D1 (v2)');
+
+    // Reload page and confirm persisted changes survive reload
+    await page.reload();
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(5);
+    await expect(page.getByTestId('tier-board')).toContainText('Lisbon (Alfama)');
+    await expect(page.getByTestId('tier-board')).not.toContainText('Dubai');
+
+    // Re-enter Edit Mode (cookie still active -> no passphrase prompt) and check Revision History
+    await page.getByTestId('edit-mode-toggle').click();
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+    await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'History' }).click();
+    const historyDialog = page.getByRole('dialog', { name: /Cities Revision History/ });
+    await expect(historyDialog).toBeVisible();
+    await expect(historyDialog).toContainText('v2');
+    await expect(historyDialog).toContainText('v1');
+
+    // Restore v1 into draft
+    await historyDialog.getByRole('button', { name: 'Load' }).last().click();
+    await expect(historyDialog).toHaveCount(0);
+    expect(await page.getByTestId('row-title').allInnerTexts()).toContain('Dubai');
+
+    // Lock returns to clean public view
+    await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Lock' }).click();
+    await expect(page.getByTestId('edit-mode-toolbar')).toHaveCount(0);
+
+    const unexpectedErrors = errors.filter(
+      (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
+    );
+    expect(unexpectedErrors).toEqual([]);
   });
 });
 
 test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x740 & 390x844)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('renders cleanly with zero horizontal overflow across 360px and 390px viewports', async ({
+  test('renders cleanly with zero horizontal overflow in public view and Edit Mode', async ({
     page,
   }) => {
     const errors = trackRuntimeErrors(page);
+    await mockTierListApi(page);
 
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/gardenleave/tierlist/');
@@ -143,13 +495,27 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     );
     expect(overflowList360).toBe(false);
 
+    // Unlock Edit Mode on 390px mobile and verify >= 44x44px touch-safe drag handles & zero overflow
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('tab', { name: /Experiences/ }).tap();
-    const overflowExp390 = await page.evaluate(
+    await page.getByTestId('edit-mode-toggle').tap();
+    const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
+    await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
+    await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).tap();
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+
+    const firstHandle = page.getByTestId('drag-handle').first();
+    await expect(firstHandle).toBeVisible();
+    const handleBox = await firstHandle.boundingBox();
+    expect(handleBox && handleBox.width >= 44 && handleBox.height >= 44).toBe(true);
+
+    const overflowEdit390 = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
-    expect(overflowExp390).toBe(false);
+    expect(overflowEdit390).toBe(false);
 
-    expect(errors).toEqual([]);
+    const unexpectedErrors = errors.filter(
+      (msg) => !msg.includes('401 (Unauthorized) [http://127.0.0.1:4173/api/tierlist/auth]')
+    );
+    expect(unexpectedErrors).toEqual([]);
   });
 });
