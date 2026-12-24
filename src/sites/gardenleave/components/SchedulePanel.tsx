@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Calendar, List } from 'lucide-react';
+import { Calendar, List, X } from 'lucide-react';
 import {
   CityConfig,
   ItineraryLegConfig,
@@ -35,6 +35,7 @@ export interface SchedulePanelProps {
   todayIso?: string;
   mode?: 'calendar' | 'list';
   onModeChange?: (mode: 'calendar' | 'list') => void;
+  onClose?: () => void;
   className?: string;
 }
 
@@ -48,6 +49,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   todayIso: todayIsoProp,
   mode,
   onModeChange,
+  onClose,
   className = 'w-full max-w-xl max-h-[82dvh]',
 }) => {
   const resolvedHomeCityId = (itinerary[0]?.source ?? 'NYC').trim();
@@ -206,7 +208,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
     <div
       data-testid="schedule-panel"
       onClick={(e) => e.stopPropagation()}
-      className={`${className} rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100`}
+      className={`${className} cursor-default rounded-2xl border border-slate-700/85 bg-slate-900/95 shadow-2xl overflow-hidden flex flex-col text-slate-100`}
     >
       <div className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-slate-800 shrink-0">
         <div
@@ -258,6 +260,17 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
           >
             {itinerary.length} stops
           </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Reveal map"
+              title="Close schedule to reveal map"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 

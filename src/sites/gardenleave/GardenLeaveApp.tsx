@@ -372,7 +372,10 @@ export const App: React.FC = () => {
     setActivePhotoIndex(0);
     setSelectedCityId(null);
     setSelectedLegId(null);
-    if (!enabled) {
+    if (enabled) {
+      setCurrentTimelineIndex(0);
+      setIsPlayingTimeline(true);
+    } else {
       setIsPlayingTimeline(false);
       setIsPostcardHovered(false);
     }
@@ -488,7 +491,7 @@ export const App: React.FC = () => {
         <div
           data-testid="schedule-overlay"
           onClick={openMap}
-          className="absolute inset-0 z-30 flex flex-col bg-slate-950/60 backdrop-blur-[2px]"
+          className="absolute inset-0 z-30 flex flex-col bg-slate-950/35 backdrop-blur-[1px] cursor-pointer"
         >
           <ScheduleOverlayHeader title={MAP_TITLE} onOpenMap={openMap} />
 
@@ -506,6 +509,7 @@ export const App: React.FC = () => {
               todayIso={journeyStatuses.todayIso}
               mode={scheduleMode}
               onModeChange={handleScheduleModeChange}
+              onClose={openMap}
               className="w-full max-w-xl max-h-[min(82dvh,100%)]"
             />
           </div>

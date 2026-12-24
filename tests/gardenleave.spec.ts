@@ -66,7 +66,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
-    await page.getByRole('button', { name: 'Map' }).tap();
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
@@ -74,11 +74,9 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
     await playJourneyBtn.tap();
-    await page.getByRole('button', { name: '2x', exact: true }).tap();
-    await page.locator('button[title="Play Journey"]').tap();
-
     const pauseBtn = page.locator('button[title="Pause Journey"]');
     await expect(pauseBtn).toBeVisible();
+    await page.getByRole('button', { name: '2x', exact: true }).tap();
 
     const expandBtn = page.locator('button[aria-label="Expand photo"]');
     await expect(expandBtn).toBeVisible();
@@ -128,23 +126,26 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await page.goto('/gardenleave/');
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Close Schedule' })).toHaveCount(0);
 
     const panel = page.getByTestId('schedule-panel');
     await expect(panel).toBeVisible();
 
     const stopsBadge = panel.getByTestId('schedule-stops-count');
+    const revealMapBtn = panel.getByRole('button', { name: 'Reveal map' });
+    await expect(revealMapBtn).toBeVisible();
     const tablistEl = panel.getByRole('tablist', { name: 'Schedule View' });
 
     const cardCal = await panel.boundingBox();
     const badgeCal = await stopsBadge.boundingBox();
+    const closeCal = await revealMapBtn.boundingBox();
     const tablistCal = await tablistEl.boundingBox();
-    expect(cardCal && badgeCal && tablistCal).toBeTruthy();
+    expect(cardCal && badgeCal && closeCal && tablistCal).toBeTruthy();
 
     expect(
       Math.abs(badgeCal!.y + badgeCal!.height / 2 - (tablistCal!.y + tablistCal!.height / 2))
     ).toBeLessThan(8);
-    expect(badgeCal!.x + badgeCal!.width).toBeGreaterThan(cardCal!.x + cardCal!.width - 28);
+    expect(closeCal!.x + closeCal!.width).toBeGreaterThan(cardCal!.x + cardCal!.width - 28);
+    expect(badgeCal!.x + badgeCal!.width).toBeLessThanOrEqual(closeCal!.x);
 
     const relXCal = Math.round(badgeCal!.x - cardCal!.x);
     const relYCal = Math.round(badgeCal!.y - cardCal!.y);
@@ -152,11 +153,13 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await panel.getByRole('tab', { name: 'List' }).tap();
     const cardList = await panel.boundingBox();
     const badgeList = await stopsBadge.boundingBox();
-    expect(cardList && badgeList).toBeTruthy();
+    const closeList = await revealMapBtn.boundingBox();
+    expect(cardList && badgeList && closeList).toBeTruthy();
     expect(Math.round(badgeList!.x - cardList!.x)).toBe(relXCal);
     expect(Math.round(badgeList!.y - cardList!.y)).toBe(relYCal);
+    expect(Math.round(closeList!.x - cardList!.x)).toBe(Math.round(closeCal!.x - cardCal!.x));
 
-    await page.getByRole('button', { name: 'Map' }).tap();
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
     await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
     await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
 
@@ -191,7 +194,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
     await expect(mobileKey).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Map' }).tap();
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
 
     const statusLegend = page.getByTestId('status-legend');
     await expect(statusLegend).toBeVisible();
@@ -233,7 +236,7 @@ test.describe('Garden Leave Travel Map — Mobile (390x844, touch)', () => {
 
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto('/gardenleave/');
-    await page.getByRole('button', { name: 'Map' }).tap();
+    await page.getByRole('button', { name: 'Map', exact: true }).tap();
 
     const scheduleBtn = page.getByRole('button', { name: 'Schedule' });
     await expect(scheduleBtn).toBeVisible();
@@ -254,7 +257,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     const errors = trackRuntimeErrors(page);
 
     await page.goto('/gardenleave/');
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
 
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
@@ -262,10 +265,8 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(page.getByRole('button', { name: 'Itinerary' })).toHaveCount(0);
 
     await playJourneyBtn.click();
-    await page.getByRole('button', { name: '2x', exact: true }).click();
-    await page.locator('button[title="Play Journey"]').click();
-
     await expect(page.locator('button[title="Pause Journey"]')).toBeVisible();
+    await page.getByRole('button', { name: '2x', exact: true }).click();
 
     const postcard = page.locator('aside[aria-label^="Photos from"]');
     await expect(postcard).toBeVisible();
@@ -351,20 +352,20 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await page.keyboard.press('Escape');
     await expect(panel).toBeVisible();
 
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     await expect(page.getByTestId('schedule-overlay')).toHaveCount(0);
     const playJourneyBtn = page.locator('button[title="Start Interactive Journey Playback"]');
     await expect(playJourneyBtn).toBeVisible();
     await playJourneyBtn.click();
-    await expect(page.locator('button[title="Play Journey"]')).toBeVisible();
+    await expect(page.locator('button[title="Pause Journey"]')).toBeVisible();
 
     await page.getByRole('button', { name: 'Schedule' }).click();
     await expect(panel).toBeVisible();
-    await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
+    await expect(page.locator('button[title="Pause Journey"]')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     await expect(playJourneyBtn).toBeVisible();
-    await expect(page.locator('button[title="Play Journey"]')).toHaveCount(0);
+    await expect(page.locator('button[title="Pause Journey"]')).toHaveCount(0);
 
     expect(errors).toEqual([]);
   });
@@ -412,7 +413,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(page.locator('.admin1-layer path[fill="#183052"]').first()).toBeVisible();
     await expect(page.locator('.countries-layer path[fill="#183052"]').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
 
     await page.locator('.cities-layer g').first().click({ force: true });
     await expect(page.locator('aside[aria-label^="Photos from"]')).toBeVisible();
@@ -443,7 +444,7 @@ test.describe('Garden Leave Travel Map — Desktop (1280x800)', () => {
     await expect(desktopKey).toBeVisible();
     await expect(panel.locator('[data-status="tbd"]').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     await expect(page.locator('.cities-layer g').first()).toBeVisible();
 
     const statusLegend = page.getByTestId('status-legend');

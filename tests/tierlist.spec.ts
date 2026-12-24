@@ -304,7 +304,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await expect(scheduleTiersLink).toBeVisible();
     await expect(scheduleTiersLink).toHaveAttribute('href', '/gardenleave/tierlist/');
 
-    await page.getByRole('button', { name: 'Map' }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     const mapTiersLink = page.locator('header').getByRole('link', { name: 'Tiers' });
     await expect(mapTiersLink).toBeVisible();
     await expect(mapTiersLink).toHaveAttribute('href', '/gardenleave/tierlist/');

@@ -35,7 +35,7 @@ export const ScheduleOverlayHeader: React.FC<ScheduleOverlayHeaderProps> = ({
           type="button"
           onClick={onOpenMap}
           title="Open Interactive Travel Map"
-          className="shrink-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/15 px-2 sm:px-2.5 py-1 text-xs font-medium text-sky-300 whitespace-nowrap transition-colors hover:bg-sky-500/25 hover:text-sky-200"
+          className="shrink-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white whitespace-nowrap transition-colors"
         >
           <MapIcon className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
           <span>Map</span>

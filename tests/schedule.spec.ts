@@ -33,6 +33,7 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x80
     await expect(header.getByRole('heading', { name: 'Alan Ton @ Garden Leave' })).toBeVisible();
     const mapBtn = header.getByRole('button', { name: 'Map' });
     await expect(mapBtn).toBeVisible();
+    await expect(mapBtn).not.toHaveClass(/bg-sky-500\/15/);
 
     // Live vector map mounts behind Schedule View while Map HUD controls stay hidden
     await expect(page.locator('.countries-layer path').first()).toBeVisible();
@@ -42,9 +43,9 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x80
     const panel = page.getByTestId('schedule-panel');
     await expect(panel).toBeVisible();
 
-    // Unified Schedule surface is non-dialog and omits Close (X) button
+    // Unified Schedule surface is non-dialog and exposes a subtle Reveal map (×) button
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Close Schedule' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Reveal map' })).toBeVisible();
     await expect(panel.getByTestId('schedule-stops-count')).toHaveText(
       `${ITINERARY.length} stops`
     );
@@ -154,6 +155,11 @@ test.describe('Garden Leave Schedule Landing (/gardenleave) — Desktop (1280x80
     await page.getByRole('button', { name: 'Schedule' }).click();
     await expect(panel).toBeVisible();
     await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toHaveCount(0);
+
+    // Clicking the Reveal map (×) button on the Schedule card also opens Map View
+    await panel.getByRole('button', { name: 'Reveal map' }).click();
+    await expect(overlay).toHaveCount(0);
+    await expect(page.locator('button[title="Start Interactive Journey Playback"]')).toBeVisible();
 
     // Deep links (?view=list and ?view=map) resolve directly
     await page.goto('/gardenleave/?view=list');
