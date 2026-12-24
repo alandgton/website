@@ -41,9 +41,6 @@ export function TierBoard<T extends RankedItem>({
             <span className="font-bold text-base sm:text-lg leading-tight break-words max-w-full">
               {bucket.label}
             </span>
-            <span className="text-[11px] font-mono opacity-80 tabular-nums mt-0.5">
-              {bucket.count}
-            </span>
           </div>
 
           {/* Horizontal Visual Cards */}

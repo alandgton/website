@@ -151,12 +151,7 @@ export async function exportTierBoardPng({
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const railLabel = truncateText(ctx, bucket.label, railWidth - 12);
-    ctx.fillText(railLabel, boardX + railWidth / 2, curY + rowH / 2 - 7);
-
-    ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
-    ctx.globalAlpha = 0.8;
-    ctx.fillText(String(bucket.count), boardX + railWidth / 2, curY + rowH / 2 + 13);
-    ctx.globalAlpha = 1;
+    ctx.fillText(railLabel, boardX + railWidth / 2, curY + rowH / 2);
     ctx.textAlign = 'left';
 
     // Cards
