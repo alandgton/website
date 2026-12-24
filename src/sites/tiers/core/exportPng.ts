@@ -211,12 +211,10 @@ export async function exportTierBoardPng({
         const textX = tx + thumbSize + 9;
         const textMaxW = cardWidth - (textX - cx) - 8;
 
-        const locationParts = [entry.item.city, entry.item.country].filter(
-          (v, i, arr) => Boolean(v) && v !== entry.item.title && arr.indexOf(v) === i
-        );
-        const sub = showMeta
-          ? entry.item.subtitle || entry.item.tag || locationParts.join(', ')
-          : '';
+        const sub =
+          showMeta && entry.item.city && entry.item.city !== entry.item.title
+            ? entry.item.city
+            : '';
 
         if (sub) {
           ctx.fillStyle = '#f8fafc';

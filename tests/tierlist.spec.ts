@@ -357,6 +357,10 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
 
     await page.getByRole('tab', { name: /Experiences/ }).click();
     await expect(page.getByTestId('tier-board-card')).toHaveCount(store.experiences.items.length);
+    await expect(page.getByTestId('tier-board-card').nth(0)).toContainText('Onomichi → Imabari');
+    await expect(page.getByTestId('tier-board-card').nth(0)).not.toContainText('Activity');
+    await expect(page.getByTestId('tier-board-card').nth(1)).toContainText('Chaozhou');
+    await expect(page.getByTestId('tier-board-card').nth(1)).not.toContainText('Food');
 
     // Landing page wheel remains untouched (no /gardenleave/tierlist link on /)
     await page.goto('/');

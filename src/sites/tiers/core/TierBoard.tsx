@@ -53,12 +53,8 @@ export function TierBoard<T extends RankedItem>({
               bucket.items.map((entry) => {
                 const { item, rank, index } = entry;
                 const isNew = highlightItemId === item.id;
-                const locationParts = [item.city, item.country].filter(
-                  (v, i, arr) => Boolean(v) && v !== item.title && arr.indexOf(v) === i
-                );
-                const metaLabel = showMeta
-                  ? item.subtitle || item.tag || locationParts.join(', ')
-                  : '';
+                const metaLabel =
+                  showMeta && item.city && item.city !== item.title ? item.city : '';
 
                 return (
                   <div
