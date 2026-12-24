@@ -23,6 +23,17 @@ interface GeographyLayerProps {
   isJapanActive: boolean;
 }
 
+function getLandStyle(
+  isActive: boolean,
+  isVisited: boolean,
+  isBooked: boolean
+): { fill: string; stroke: string; strokeWidth: number } {
+  if (isActive) return { fill: '#203e66', stroke: '#38bdf8', strokeWidth: 1.25 };
+  if (isVisited) return { fill: '#183052', stroke: '#2b5485', strokeWidth: 0.95 };
+  if (isBooked) return { fill: '#142540', stroke: '#28456c', strokeWidth: 0.85 };
+  return { fill: '#111b2e', stroke: '#26354d', strokeWidth: 0.7 };
+}
+
 export const GeographyLayer: React.FC<GeographyLayerProps> = React.memo(({
   spherePath,
   countryPaths,
@@ -69,37 +80,15 @@ export const GeographyLayer: React.FC<GeographyLayerProps> = React.memo(({
             !isSubdividedInAdmin1 &&
             activeCountryFeatureIds.has(country.id);
 
+          const style = getLandStyle(isActiveCountry, isVisitedCountry, isBookedCountry);
+
           return (
             <path
               key={`${country.id}-${idx}`}
               d={country.d}
-              fill={
-                isActiveCountry
-                  ? '#203e66'
-                  : isVisitedCountry
-                    ? '#183052'
-                    : isBookedCountry
-                      ? '#142540'
-                      : '#111b2e'
-              }
-              stroke={
-                isActiveCountry
-                  ? '#38bdf8'
-                  : isVisitedCountry
-                    ? '#2b5485'
-                    : isBookedCountry
-                      ? '#28456c'
-                      : '#26354d'
-              }
-              strokeWidth={
-                isActiveCountry
-                  ? 1.25
-                  : isVisitedCountry
-                    ? 0.95
-                    : isBookedCountry
-                      ? 0.85
-                      : 0.7
-              }
+              fill={style.fill}
+              stroke={style.stroke}
+              strokeWidth={style.strokeWidth}
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
             />
@@ -191,37 +180,15 @@ export const GeographyLayer: React.FC<GeographyLayerProps> = React.memo(({
           const isBookedIsland =
             !suppressCountryHighlight && !isVisitedIsland && isJapanBooked;
 
+          const style = getLandStyle(isActiveIsland, isVisitedIsland, isBookedIsland);
+
           return (
             <path
               key={island.id}
               d={island.d}
-              fill={
-                isActiveIsland
-                  ? '#203e66'
-                  : isVisitedIsland
-                    ? '#183052'
-                    : isBookedIsland
-                      ? '#142540'
-                      : '#111b2e'
-              }
-              stroke={
-                isActiveIsland
-                  ? '#38bdf8'
-                  : isVisitedIsland
-                    ? '#2b5485'
-                    : isBookedIsland
-                      ? '#28456c'
-                      : '#26354d'
-              }
-              strokeWidth={
-                isActiveIsland
-                  ? 1.25
-                  : isVisitedIsland
-                    ? 0.95
-                    : isBookedIsland
-                      ? 0.85
-                      : 0.7
-              }
+              fill={style.fill}
+              stroke={style.stroke}
+              strokeWidth={style.strokeWidth}
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
             />

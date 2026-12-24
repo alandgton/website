@@ -77,11 +77,21 @@ export const CitiesLayer: React.FC<CitiesLayerProps> = React.memo(({
             data-city-status={status}
             data-city-now={isCurrentCity ? 'true' : undefined}
             transform={`translate(${x}, ${y})`}
-            className="cursor-pointer"
+            role="button"
+            tabIndex={isTimelineEnabled ? -1 : 0}
+            aria-label={`${city.fullName}${isHomeCity ? ' (Home Base)' : ''}`}
+            className="cursor-pointer focus:outline-none"
             style={{ opacity: pinOpacity }}
             onClick={(e) => {
               e.stopPropagation();
               onSelectCity(city.id);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                onSelectCity(city.id);
+              }
             }}
             onMouseEnter={(e) => onEnterCity(city.id, e.clientX, e.clientY)}
             onMouseMove={(e) => onMoveCity(city.id, e.clientX, e.clientY)}

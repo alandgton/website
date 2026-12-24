@@ -34,9 +34,11 @@ You are an expert full-stack engineer, minimalist UX architect, and cartographic
 - **Multi-Page Subpaths & Modular Layout**:
   - `/` → `src/sites/landing/` (Master landing portal with interactive canvas `NeuralMeshBackground`)
   - `/gardenleave/` → `src/sites/gardenleave/` (Unified Garden Leave experience: defaults to read-only `SchedulePanel` over the dimmed live 2D vector travel map with 0 ms transition into Map & Journey Playback; legacy `/gardenleave/schedule` 301-redirects to `/gardenleave/` via `public/_redirects` & `vite.config.ts`)
-  - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js interactive cats — Candy & Gilbert: `HomePage.tsx`, `components/CatCard.tsx`, `three/` (`CatScene.ts`, `buildCatRig.ts`, `sharedTextures.ts`, `cats/`), `config/home.config.ts`)
+  - `/home/` → `src/sites/home/` (Personal profile card & lazy-loaded Three.js interactive cats — Candy & Gilbert: `HomePage.tsx`, `components/CatCard.tsx`, `three/` (`CatScene.ts`, `buildCatRig.ts`, `geometries.ts`, `SmoothAnimatedTail.ts`, `sharedTextures.ts`, `cats/`), `config/home.config.ts`)
   - `/work/` → `src/sites/work/` (Mobile-first vertical career experience timeline: `WorkPage.tsx`, `components/`, `config/experience.config.ts`)
-  - Shared modules → `src/sites/shared/` (`mountSite.tsx` standardized React root bootstrap, `FloatingHeader.tsx` shared floating header primitives)
+  - `/gardenleave/tierlist/` → `src/sites/gardenleave/tierlist/` (D1-backed Tier List showcase & Edit Mode: `TierListPage.tsx`, `storeUtils.ts`, `api.ts`, `components/` (`EditModeToolbar.tsx`, `InspectItemSheet.tsx`, `UnlockModal.tsx`, `RevisionsModal.tsx`))
+  - `/tiers/` → `src/sites/tiers/` (Unlisted local-only stack-ranker & CSV/JSON tool: `TiersApp.tsx`, `components/BulkUploadModal.tsx`, `core/` shared engine (`ItemFormModal.tsx`, `LiveRankedList.tsx`, `TierBoard.tsx`, `TierLabelEditor.tsx`, `QuotaStrip.tsx`, `tierDistributions.ts`, `csvJsonCodec.ts`, `exportPng.ts`, `imageUtils.ts`))
+  - Shared modules → `src/sites/shared/` (`mountSite.tsx`, `FloatingHeader.tsx` (`FloatingHeaderShell`, `BackLink`, `MainBackLink`), `BottomSheetModal.tsx`, `hooks.ts` (`useDismissablePopover`, `useToast`), `download.ts`)
 
 ### Multi-Page HTML & Sub-Site Runbook
 Vite is configured as a multi-page app (`appType: 'mpa'`, `rollupOptions.input`, and `cleanDirectoryIndexPlugin()` in `vite.config.ts`) so both clean extensionless subpaths (e.g. `/gardenleave`, preserving query strings like `?view=list` or `?view=map`) and trailing-slash routes resolve to `<subpath>/index.html` in `vite dev`, `vite preview`, and Cloudflare Pages (while `/gardenleave/schedule` and `/gardenleave/schedule/` 301-redirect to `/gardenleave/`):

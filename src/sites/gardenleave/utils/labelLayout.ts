@@ -35,6 +35,139 @@ interface CandidateSlot {
   dirY: number;
 }
 
+interface CandidateDirectionSpec {
+  textAnchor: 'middle' | 'start' | 'end';
+  dirX: number;
+  dirY: number;
+  dxFn: (gap: number, diagGap: number, invScale: number) => number;
+  dyFn: (gap: number, diagGap: number, estHeight: number) => number;
+  boxFn: (
+    nx: number,
+    ny: number,
+    gap: number,
+    diagGap: number,
+    estW: number,
+    estH: number,
+    padX: number,
+    padY: number
+  ) => BoundingBox;
+}
+
+const DIRECTION_SPECS: readonly CandidateDirectionSpec[] = [
+  // Top-center
+  {
+    textAnchor: 'middle',
+    dirX: 0,
+    dirY: -1,
+    dxFn: () => 0,
+    dyFn: (gap) => -gap,
+    boxFn: (nx, ny, gap, _d, w, h, px, py) => ({
+      minX: nx - w / 2 - px,
+      minY: ny - gap - h - py,
+      maxX: nx + w / 2 + px,
+      maxY: ny - gap + py,
+    }),
+  },
+  // Bottom-center
+  {
+    textAnchor: 'middle',
+    dirX: 0,
+    dirY: 1,
+    dxFn: () => 0,
+    dyFn: (gap, _d, h) => gap + h * 0.82,
+    boxFn: (nx, ny, gap, _d, w, h, px, py) => ({
+      minX: nx - w / 2 - px,
+      minY: ny + gap - py,
+      maxX: nx + w / 2 + px,
+      maxY: ny + gap + h + py,
+    }),
+  },
+  // Right-middle
+  {
+    textAnchor: 'start',
+    dirX: 1,
+    dirY: 0,
+    dxFn: (gap, _d, inv) => gap + 1.0 * inv,
+    dyFn: (_g, _d, h) => h * 0.32,
+    boxFn: (nx, ny, gap, _d, w, h, px, py) => ({
+      minX: nx + gap - px * 0.5,
+      minY: ny - h / 2 - py,
+      maxX: nx + gap + w + px,
+      maxY: ny + h / 2 + py,
+    }),
+  },
+  // Left-middle
+  {
+    textAnchor: 'end',
+    dirX: -1,
+    dirY: 0,
+    dxFn: (gap, _d, inv) => -(gap + 1.0 * inv),
+    dyFn: (_g, _d, h) => h * 0.32,
+    boxFn: (nx, ny, gap, _d, w, h, px, py) => ({
+      minX: nx - gap - w - px,
+      minY: ny - h / 2 - py,
+      maxX: nx - gap + px * 0.5,
+      maxY: ny + h / 2 + py,
+    }),
+  },
+  // Top-right
+  {
+    textAnchor: 'start',
+    dirX: 0.707,
+    dirY: -0.707,
+    dxFn: (_g, diag, inv) => diag + 1.0 * inv,
+    dyFn: (_g, diag) => -diag,
+    boxFn: (nx, ny, _g, diag, w, h, px, py) => ({
+      minX: nx + diag - px * 0.5,
+      minY: ny - diag - h - py,
+      maxX: nx + diag + w + px,
+      maxY: ny - diag + py,
+    }),
+  },
+  // Top-left
+  {
+    textAnchor: 'end',
+    dirX: -0.707,
+    dirY: -0.707,
+    dxFn: (_g, diag, inv) => -(diag + 1.0 * inv),
+    dyFn: (_g, diag) => -diag,
+    boxFn: (nx, ny, _g, diag, w, h, px, py) => ({
+      minX: nx - diag - w - px,
+      minY: ny - diag - h - py,
+      maxX: nx - diag + px * 0.5,
+      maxY: ny - diag + py,
+    }),
+  },
+  // Bottom-right
+  {
+    textAnchor: 'start',
+    dirX: 0.707,
+    dirY: 0.707,
+    dxFn: (_g, diag, inv) => diag + 1.0 * inv,
+    dyFn: (_g, diag, h) => diag + h * 0.8,
+    boxFn: (nx, ny, _g, diag, w, h, px, py) => ({
+      minX: nx + diag - px * 0.5,
+      minY: ny + diag - py,
+      maxX: nx + diag + w + px,
+      maxY: ny + diag + h + py,
+    }),
+  },
+  // Bottom-left
+  {
+    textAnchor: 'end',
+    dirX: -0.707,
+    dirY: 0.707,
+    dxFn: (_g, diag, inv) => -(diag + 1.0 * inv),
+    dyFn: (_g, diag, h) => diag + h * 0.8,
+    boxFn: (nx, ny, _g, diag, w, h, px, py) => ({
+      minX: nx - diag - w - px,
+      minY: ny + diag - py,
+      maxX: nx - diag + px * 0.5,
+      maxY: ny + diag + h + py,
+    }),
+  },
+];
+
 /**
  * Computes collision-free multi-direction label placements for city pins in SVG space.
  *
@@ -76,15 +209,13 @@ export function computeSmartLabelLayout(
   const labelPadY = 1.6 * invScale * densityMultiplier;
 
   for (const node of sortedNodes) {
-    // Estimate text bounding dimensions in SVG units
     const estWidth = (node.name.length * 0.56 + 0.6) * fontSize;
     const estHeight = fontSize * 1.05;
     const gap = node.radius + 2.8 * invScale;
     const diagGap = (node.radius + 2.2 * invScale) * 0.78;
 
-    // Compute local repulsion vector away from close neighboring pins
     let repulseX = 0;
-    let repulseY = -0.25; // slight default preference for 'top' when isolated
+    let repulseY = -0.25;
     const neighborRadius = 42 * invScale;
 
     for (const other of nodes) {
@@ -99,120 +230,14 @@ export function computeSmartLabelLayout(
       }
     }
 
-    const candidates: CandidateSlot[] = [
-      // Top-center
-      {
-        dx: 0,
-        dy: -gap,
-        textAnchor: 'middle',
-        dirX: 0,
-        dirY: -1,
-        box: {
-          minX: node.x - estWidth / 2 - labelPadX,
-          minY: node.y - gap - estHeight - labelPadY,
-          maxX: node.x + estWidth / 2 + labelPadX,
-          maxY: node.y - gap + labelPadY,
-        },
-      },
-      // Bottom-center
-      {
-        dx: 0,
-        dy: gap + estHeight * 0.82,
-        textAnchor: 'middle',
-        dirX: 0,
-        dirY: 1,
-        box: {
-          minX: node.x - estWidth / 2 - labelPadX,
-          minY: node.y + gap - labelPadY,
-          maxX: node.x + estWidth / 2 + labelPadX,
-          maxY: node.y + gap + estHeight + labelPadY,
-        },
-      },
-      // Right-middle
-      {
-        dx: gap + 1.0 * invScale,
-        dy: estHeight * 0.32,
-        textAnchor: 'start',
-        dirX: 1,
-        dirY: 0,
-        box: {
-          minX: node.x + gap - labelPadX * 0.5,
-          minY: node.y - estHeight / 2 - labelPadY,
-          maxX: node.x + gap + estWidth + labelPadX,
-          maxY: node.y + estHeight / 2 + labelPadY,
-        },
-      },
-      // Left-middle
-      {
-        dx: -(gap + 1.0 * invScale),
-        dy: estHeight * 0.32,
-        textAnchor: 'end',
-        dirX: -1,
-        dirY: 0,
-        box: {
-          minX: node.x - gap - estWidth - labelPadX,
-          minY: node.y - estHeight / 2 - labelPadY,
-          maxX: node.x - gap + labelPadX * 0.5,
-          maxY: node.y + estHeight / 2 + labelPadY,
-        },
-      },
-      // Top-right
-      {
-        dx: diagGap + 1.0 * invScale,
-        dy: -diagGap,
-        textAnchor: 'start',
-        dirX: 0.707,
-        dirY: -0.707,
-        box: {
-          minX: node.x + diagGap - labelPadX * 0.5,
-          minY: node.y - diagGap - estHeight - labelPadY,
-          maxX: node.x + diagGap + estWidth + labelPadX,
-          maxY: node.y - diagGap + labelPadY,
-        },
-      },
-      // Top-left
-      {
-        dx: -(diagGap + 1.0 * invScale),
-        dy: -diagGap,
-        textAnchor: 'end',
-        dirX: -0.707,
-        dirY: -0.707,
-        box: {
-          minX: node.x - diagGap - estWidth - labelPadX,
-          minY: node.y - diagGap - estHeight - labelPadY,
-          maxX: node.x - diagGap + labelPadX * 0.5,
-          maxY: node.y - diagGap + labelPadY,
-        },
-      },
-      // Bottom-right
-      {
-        dx: diagGap + 1.0 * invScale,
-        dy: diagGap + estHeight * 0.8,
-        textAnchor: 'start',
-        dirX: 0.707,
-        dirY: 0.707,
-        box: {
-          minX: node.x + diagGap - labelPadX * 0.5,
-          minY: node.y + diagGap - labelPadY,
-          maxX: node.x + diagGap + estWidth + labelPadX,
-          maxY: node.y + diagGap + estHeight + labelPadY,
-        },
-      },
-      // Bottom-left
-      {
-        dx: -(diagGap + 1.0 * invScale),
-        dy: diagGap + estHeight * 0.8,
-        textAnchor: 'end',
-        dirX: -0.707,
-        dirY: 0.707,
-        box: {
-          minX: node.x - diagGap - estWidth - labelPadX,
-          minY: node.y + diagGap - labelPadY,
-          maxX: node.x - diagGap + labelPadX * 0.5,
-          maxY: node.y + diagGap + estHeight + labelPadY,
-        },
-      },
-    ];
+    const candidates: CandidateSlot[] = DIRECTION_SPECS.map((spec) => ({
+      dx: spec.dxFn(gap, diagGap, invScale),
+      dy: spec.dyFn(gap, diagGap, estHeight),
+      textAnchor: spec.textAnchor,
+      dirX: spec.dirX,
+      dirY: spec.dirY,
+      box: spec.boxFn(node.x, node.y, gap, diagGap, estWidth, estHeight, labelPadX, labelPadY),
+    }));
 
     // Sort candidates so directions aligned with the repulsion vector (away from neighbors) are tried first
     candidates.sort((a, b) => {

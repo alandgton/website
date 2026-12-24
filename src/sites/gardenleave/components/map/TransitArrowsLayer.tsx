@@ -40,20 +40,15 @@ export const TransitArrowsLayer: React.FC<TransitArrowsLayerProps> = React.memo(
           return null;
         }
 
-        let strokeOpacity = 0.88;
-        if (selectedLegId !== null) {
-          strokeOpacity = isSelectedLeg ? 1 : 0.28;
-        } else if (selectedCityId !== null) {
-          strokeOpacity = isConnectedToSelectedCity ? 0.98 : 0.25;
-        }
+        const strokeOpacity = isSelectedLeg
+          ? 1
+          : isConnectedToSelectedCity
+            ? 0.98
+            : isHoveredLeg
+              ? 0.95
+              : 0.88;
 
-        if (isHoveredLeg) strokeOpacity = Math.max(strokeOpacity, 0.95);
-
-        const arrowSizeMultiplier = isSelectedLeg
-          ? 1.3
-          : isConnectedToSelectedCity || isHoveredLeg
-            ? 1.12
-            : 0.92;
+        const arrowSizeMultiplier = isSelectedLeg ? 1.3 : 1.12;
 
         return (
           <g key={`arrow-${leg.id}`}>

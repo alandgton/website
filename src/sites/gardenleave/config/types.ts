@@ -28,8 +28,6 @@ export interface CityPhotoConfig {
   src: string;
   /** Optional human-readable caption */
   caption?: string;
-  /** Optional display or ISO date string (e.g. '2026-12-04') */
-  date?: string;
   /** Intrinsic image width in pixels (prevents layout shift) */
   width?: number;
   /** Intrinsic image height in pixels (prevents layout shift) */

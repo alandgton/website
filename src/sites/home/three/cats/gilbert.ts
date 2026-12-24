@@ -105,7 +105,7 @@ function writeBicolorGreyPixel(
  * - Pure snowy-white muzzle, whisker pads, chin & throat (no mustache smudges)
  * - Crisp snowy-white patch behind left ear (+X) while keeping center dorsal occiput/nape solid slate-grey
  */
-export function createGilbertHeadTexture(
+function createGilbertHeadTexture(
   palette: CatCoatPalette,
   width = 1024,
   height = 512,
@@ -271,7 +271,7 @@ export function createGilbertHeadTexture(
  * - Cat's Left Flank (+X): curved dark slate elbow tab + bold snowy-white rounded lower-left thigh/haunch patch
  * - Cat's Right Flank (-X): broad snowy-white flank swath enclosing Gilbert's iconic large round isolated dark slate-grey hip spot
  */
-export function createGilbertTorsoTexture(
+function createGilbertTorsoTexture(
   palette: CatCoatPalette,
   width = 1024,
   height = 512,
@@ -374,7 +374,7 @@ export function createGilbertTorsoTexture(
 /**
  * Pure snowy-white forelegs for Gilbert (both left and right arms are solid white with subtle hair AO).
  */
-export function createGilbertForelegTexture(
+function createGilbertForelegTexture(
   palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
@@ -412,7 +412,7 @@ export function createGilbertForelegTexture(
  * Folded seated hind legs for Gilbert: snowy white across outer hock, lower foot, and paw,
  * feathering softly to dark slate-grey only deep at the inner-rear thigh root tucked inside the dark rump.
  */
-export function createGilbertHindLegTexture(
+function createGilbertHindLegTexture(
   palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
@@ -454,7 +454,7 @@ export function createGilbertHindLegTexture(
 /**
  * Generates Gilbert's solid-snowy paws, asymmetric slate-grey/white ears, and soft smoky-grey eyelid fur.
  */
-export function createGilbertSolidFurTexture(
+function createGilbertSolidFurTexture(
   palette: CatCoatPalette,
   tone: 'cream' | 'leftEar' | 'rightEar' | 'eyelidGrey',
 ): THREE.CanvasTexture {
@@ -519,7 +519,7 @@ export function createGilbertSolidFurTexture(
 /**
  * Generates Gilbert's solid dark charcoal-slate grey tail texture (no rings, slightly deeper tip).
  */
-export function createGilbertTailTexture(palette: CatCoatPalette): THREE.CanvasTexture {
+function createGilbertTailTexture(palette: CatCoatPalette): THREE.CanvasTexture {
   const width = 256;
   const height = 512;
   const canvas = document.createElement('canvas');
@@ -555,7 +555,7 @@ export function createGilbertTailTexture(palette: CatCoatPalette): THREE.CanvasT
 }
 
 
-export const GILBERT_BUILD: CatBuildProfile = {
+const GILBERT_BUILD: CatBuildProfile = {
   torsoBodyScale: 0.79,
   torsoNeckScale: 0.92,
   torsoDepthScale: 0.85,
@@ -582,7 +582,7 @@ export const GILBERT_BUILD: CatBuildProfile = {
   tailCurveScale: 0.87,
 };
 
-export const GILBERT_MATERIALS: CatMaterialProfile = {
+const GILBERT_MATERIALS: CatMaterialProfile = {
   sheenTint: '#eef3fa',
   eyelidUndercoatShade: 0.94,
   eyelidRimColor: '#25272b',

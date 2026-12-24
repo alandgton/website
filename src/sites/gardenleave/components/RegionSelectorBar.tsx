@@ -139,7 +139,6 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
       ref={containerRef}
       className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex justify-center p-3 sm:p-4"
     >
-      {/* Centered Floating Island */}
       <div
         className={`relative z-20 ${FLOATING_ISLAND_BASE_CLASS} w-full max-w-[366px] sm:w-auto sm:max-w-none flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-1.5`}
       >
@@ -253,6 +252,7 @@ export const RegionSelectorBar: React.FC<RegionSelectorBarProps> = ({
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
                   : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
               }`}
+              aria-label="Highlighting granularity"
               aria-expanded={isGranularityOpen}
               aria-haspopup="listbox"
             >

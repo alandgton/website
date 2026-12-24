@@ -71,7 +71,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         landing: resolve(rootDir, 'index.html'),
         home: resolve(rootDir, 'home/index.html'),
@@ -79,6 +79,16 @@ export default defineConfig({
         gardenleave: resolve(rootDir, 'gardenleave/index.html'),
         gardenleaveTierlist: resolve(rootDir, 'gardenleave/tierlist/index.html'),
         tiers: resolve(rootDir, 'tiers/index.html'),
+      },
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'icons',
+              test: /node_modules\/lucide-react/,
+            },
+          ],
+        },
       },
     },
   },

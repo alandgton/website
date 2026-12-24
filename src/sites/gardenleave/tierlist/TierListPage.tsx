@@ -1,50 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   Compass,
   Download,
-  FileJson,
-  Globe,
-  History,
   LayoutGrid,
   ListOrdered,
-  Lock,
-  MapPin,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  Save,
   SlidersHorizontal,
-  Sparkles,
   Trophy,
-  X,
 } from 'lucide-react';
 import {
-  FLOATING_ISLAND_BASE_CLASS,
+  BackLink,
+  FloatingHeaderShell,
   HeaderDivider,
   MainBackLink,
 } from '../../shared/FloatingHeader';
-import { LiveRankedList } from '../../tiers/components/LiveRankedList';
-import { TierLabelEditor } from '../../tiers/components/TierLabelEditor';
+import { useToast } from '../../shared/hooks';
 import {
   exportAssignmentsToJson,
   generateItemId,
   triggerTextDownload,
 } from '../../tiers/core/csvJsonCodec';
 import { exportTierBoardPng } from '../../tiers/core/exportPng';
+import { ItemFormModal, ItemFormValues } from '../../tiers/core/ItemFormModal';
+import { LiveRankedList } from '../../tiers/core/LiveRankedList';
 import { DistributionControls, QuotaStrip } from '../../tiers/core/QuotaStrip';
 import { TierBoard } from '../../tiers/core/TierBoard';
 import {
   assignItemsToTiers,
   DISTRIBUTION_META,
   getMiddleInsertIndex,
-  normalizeDistributionId,
 } from '../../tiers/core/tierDistributions';
+import { TierLabelEditor } from '../../tiers/core/TierLabelEditor';
 import { RankedItem, TierConfig } from '../../tiers/core/types';
 import {
   fetchCategoryRevisions,
@@ -54,12 +44,20 @@ import {
   TierListApiError,
   unlockEditMode,
 } from './api';
+import { EditModeToolbar } from './components/EditModeToolbar';
+import { InspectItemSheet } from './components/InspectItemSheet';
 import { RevisionsModal } from './components/RevisionsModal';
-import {
-  TierListEditModal,
-  TierListItemFormValues,
-} from './components/TierListEditModal';
 import { UnlockModal } from './components/UnlockModal';
+import {
+  categoriesEqual,
+  CATEGORY_TABS,
+  cloneCategoryData,
+  cloneStore,
+  cloneTierConfig,
+  configsEqual,
+  createEmptyStore,
+  readInitialCategory,
+} from './storeUtils';
 import {
   DEFAULT_CATEGORY_CONFIGS,
   TIERLIST_CATEGORIES,
@@ -69,125 +67,6 @@ import {
 } from './types';
 
 type ShowcaseViewMode = 'board' | 'list';
-
-const CATEGORY_TABS: Array<{
-  id: TierListCategory;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'cities', label: 'Cities', icon: MapPin },
-  { id: 'countries', label: 'Countries', icon: Globe },
-  { id: 'experiences', label: 'Experiences', icon: Sparkles },
-];
-
-function createEmptyStore(): Record<TierListCategory, TierListCategoryData> {
-  return {
-    cities: {
-      category: 'cities',
-      tierConfig: { ...DEFAULT_CATEGORY_CONFIGS.cities },
-      items: [],
-      version: 0,
-      updatedAt: '',
-    },
-    countries: {
-      category: 'countries',
-      tierConfig: { ...DEFAULT_CATEGORY_CONFIGS.countries },
-      items: [],
-      version: 0,
-      updatedAt: '',
-    },
-    experiences: {
-      category: 'experiences',
-      tierConfig: { ...DEFAULT_CATEGORY_CONFIGS.experiences },
-      items: [],
-      version: 0,
-      updatedAt: '',
-    },
-  };
-}
-
-function cloneCategoryData(data: TierListCategoryData): TierListCategoryData {
-  return {
-    ...data,
-    tierConfig: {
-      ...data.tierConfig,
-      distribution: normalizeDistributionId(data.tierConfig.distribution),
-      ...(data.tierConfig.customLabels
-        ? { customLabels: [...data.tierConfig.customLabels] }
-        : {}),
-    },
-    items: data.items.map((item) => ({ ...item })),
-  };
-}
-
-function cloneStore(
-  store: Record<TierListCategory, TierListCategoryData>
-): Record<TierListCategory, TierListCategoryData> {
-  return {
-    cities: cloneCategoryData(store.cities),
-    countries: cloneCategoryData(store.countries),
-    experiences: cloneCategoryData(store.experiences),
-  };
-}
-
-function configsEqual(a: TierConfig, b: TierConfig): boolean {
-  const labelsA = a.customLabels ?? [];
-  const labelsB = b.customLabels ?? [];
-  const sameLabels =
-    labelsA.length === labelsB.length && labelsA.every((v, idx) => v === labelsB[idx]);
-  return (
-    a.tierCount === b.tierCount &&
-    a.distribution === b.distribution &&
-    Math.abs(a.spreadZ - b.spreadZ) < 0.001 &&
-    Math.abs(a.pyramidRatio - b.pyramidRatio) < 0.001 &&
-    sameLabels
-  );
-}
-
-function itemsEqual(a: RankedItem[], b: RankedItem[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i];
-    const y = b[i];
-    if (
-      x.id !== y.id ||
-      x.title !== y.title ||
-      (x.details ?? '') !== (y.details ?? '') ||
-      (x.image ?? '') !== (y.image ?? '') ||
-      (x.date ?? '') !== (y.date ?? '') ||
-      (x.city ?? '') !== (y.city ?? '') ||
-      (x.country ?? '') !== (y.country ?? '') ||
-      (x.flag ?? '') !== (y.flag ?? '') ||
-      (x.tag ?? '') !== (y.tag ?? '') ||
-      (x.subtitle ?? '') !== (y.subtitle ?? '')
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function categoriesEqual(a: TierListCategoryData, b: TierListCategoryData): boolean {
-  if (!configsEqual(a.tierConfig, b.tierConfig)) return false;
-  return itemsEqual(a.items, b.items);
-}
-
-function cloneTierConfig(cfg: TierConfig): TierConfig {
-  return {
-    ...cfg,
-    distribution: normalizeDistributionId(cfg.distribution),
-    ...(cfg.customLabels ? { customLabels: [...cfg.customLabels] } : {}),
-  };
-}
-
-function readInitialCategory(): TierListCategory {
-  if (typeof window === 'undefined') return 'cities';
-  const param = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
-  if (param === 'countries' || param === 'experiences' || param === 'cities') {
-    return param;
-  }
-  return 'cities';
-}
 
 export const TierListPage: React.FC = () => {
   const [savedStore, setSavedStore] = useState<Record<TierListCategory, TierListCategoryData>>(
@@ -204,33 +83,26 @@ export const TierListPage: React.FC = () => {
   const [showCurveExplorer, setShowCurveExplorer] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
   const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
-  const [isMobileEditMenuOpen, setIsMobileEditMenuOpen] = useState<boolean>(false);
 
-  // Auth & Inline Edit Mode state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isUnlockOpen, setIsUnlockOpen] = useState<boolean>(false);
   const [isUnlocking, setIsUnlocking] = useState<boolean>(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
 
-  // Item CRUD modal state
   const [isItemModalOpen, setIsItemModalOpen] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<RankedItem | null>(null);
   const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
 
-  // Save & Revision History state
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{
-    message: string;
-    action?: { label: string; onClick: () => void };
-  } | null>(null);
+  const { toast, showToast, dismissToast } = useToast(3600);
+
   const [isRevisionsOpen, setIsRevisionsOpen] = useState<boolean>(false);
   const [revisions, setRevisions] = useState<TierListRevision[]>([]);
   const [isLoadingRevisions, setIsLoadingRevisions] = useState<boolean>(false);
   const [revisionsError, setRevisionsError] = useState<string | null>(null);
 
-  // Per-category ephemeral curve preview state (used only when read-only)
   const [previewConfigs, setPreviewConfigs] = useState<Record<TierListCategory, TierConfig>>(
     () => ({
       cities: { ...DEFAULT_CATEGORY_CONFIGS.cities },
@@ -239,31 +111,7 @@ export const TierListPage: React.FC = () => {
     })
   );
 
-  const toastTimerRef = useRef<number | null>(null);
-  const mobileEditMenuRef = useRef<HTMLDivElement>(null);
   const revisionsReqSeqRef = useRef<number>(0);
-
-  const showToast = useCallback(
-    (message: string, action?: { label: string; onClick: () => void }) => {
-      setToast({ message, action });
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
-        toastTimerRef.current = null;
-      }, action ? 5000 : 3600);
-    },
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
 
   const loadFromD1 = useCallback(async () => {
     setIsLoading(true);
@@ -274,9 +122,9 @@ export const TierListPage: React.FC = () => {
       setSavedStore(nextSaved);
       setDraftStore(cloneStore(data.categories));
       setPreviewConfigs({
-        cities: { ...nextSaved.cities.tierConfig },
-        countries: { ...nextSaved.countries.tierConfig },
-        experiences: { ...nextSaved.experiences.tierConfig },
+        cities: cloneTierConfig(nextSaved.cities.tierConfig),
+        countries: cloneTierConfig(nextSaved.countries.tierConfig),
+        experiences: cloneTierConfig(nextSaved.experiences.tierConfig),
       });
       setIsAuthenticated(Boolean(data.authenticated));
       setSaveError(null);
@@ -291,13 +139,14 @@ export const TierListPage: React.FC = () => {
     loadFromD1();
   }, [loadFromD1]);
 
-  const dirtyByCategory = useMemo(() => {
-    return {
+  const dirtyByCategory = useMemo(
+    () => ({
       cities: !categoriesEqual(draftStore.cities, savedStore.cities),
       countries: !categoriesEqual(draftStore.countries, savedStore.countries),
       experiences: !categoriesEqual(draftStore.experiences, savedStore.experiences),
-    };
-  }, [draftStore, savedStore]);
+    }),
+    [draftStore, savedStore]
+  );
 
   const anyDirty = TIERLIST_CATEGORIES.some((cat) => dirtyByCategory[cat]);
 
@@ -310,24 +159,6 @@ export const TierListPage: React.FC = () => {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [anyDirty]);
-
-  useEffect(() => {
-    if (!isMobileEditMenuOpen) return;
-    const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (mobileEditMenuRef.current && !mobileEditMenuRef.current.contains(e.target as Node)) {
-        setIsMobileEditMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsMobileEditMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isMobileEditMenuOpen]);
 
   const activeSaved = savedStore[activeCategory];
   const activeDraft = draftStore[activeCategory];
@@ -349,51 +180,12 @@ export const TierListPage: React.FC = () => {
         : -1,
     [computed.assignments, inspectedItemId]
   );
-  const inspectedEntry = inspectedIndex >= 0 ? computed.assignments[inspectedIndex] : null;
 
   useEffect(() => {
-    if (inspectedItemId && !inspectedEntry) {
+    if (inspectedItemId && inspectedIndex < 0) {
       setInspectedItemId(null);
     }
-  }, [inspectedEntry, inspectedItemId]);
-
-  useEffect(() => {
-    if (!inspectedItemId || isItemModalOpen || isUnlockOpen || isRevisionsOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (e.key === 'Escape') {
-        setInspectedItemId(null);
-      } else if (e.key === 'ArrowLeft' && inspectedIndex > 0) {
-        e.preventDefault();
-        setInspectedItemId(computed.assignments[inspectedIndex - 1].item.id);
-      } else if (
-        e.key === 'ArrowRight' &&
-        inspectedIndex >= 0 &&
-        inspectedIndex < computed.assignments.length - 1
-      ) {
-        e.preventDefault();
-        setInspectedItemId(computed.assignments[inspectedIndex + 1].item.id);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    computed.assignments,
-    inspectedIndex,
-    inspectedItemId,
-    isItemModalOpen,
-    isRevisionsOpen,
-    isUnlockOpen,
-  ]);
+  }, [inspectedIndex, inspectedItemId]);
 
   const activeCategoryLabel =
     CATEGORY_TABS.find((t) => t.id === activeCategory)?.label ?? activeCategory;
@@ -401,7 +193,6 @@ export const TierListPage: React.FC = () => {
   const handleSelectCategory = (nextCat: TierListCategory) => {
     setActiveCategory(nextCat);
     setInspectedItemId(null);
-    setIsMobileEditMenuOpen(false);
     setHighlightItemId(null);
     setSaveError(null);
     if (typeof window !== 'undefined') {
@@ -419,17 +210,11 @@ export const TierListPage: React.FC = () => {
     if (isEditMode) {
       setDraftStore((prev) => ({
         ...prev,
-        [activeCategory]: {
-          ...prev[activeCategory],
-          tierConfig: next,
-        },
+        [activeCategory]: { ...prev[activeCategory], tierConfig: next },
       }));
       return;
     }
-    setPreviewConfigs((prev) => ({
-      ...prev,
-      [activeCategory]: next,
-    }));
+    setPreviewConfigs((prev) => ({ ...prev, [activeCategory]: next }));
   };
 
   const handleResetPreviewCurve = () => {
@@ -440,14 +225,12 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleOpenEditTrigger = () => {
-    setIsMobileEditMenuOpen(false);
     if (isEditMode) {
       setIsEditMode(false);
       return;
     }
     if (isAuthenticated) {
-      // Preserve any unsaved drafts when toggling Edit Mode back on
-      if (!TIERLIST_CATEGORIES.some((cat) => dirtyByCategory[cat])) {
+      if (!anyDirty) {
         setDraftStore(cloneStore(savedStore));
       }
       setIsEditMode(true);
@@ -465,7 +248,6 @@ export const TierListPage: React.FC = () => {
       await unlockEditMode(passphrase);
       setIsAuthenticated(true);
       setIsUnlockOpen(false);
-      // Re-fetch uncached latest state right after unlocking while preserving any dirty local drafts
       const latest = await fetchTierLists();
       const nextSaved = cloneStore(latest.categories);
       setSavedStore(nextSaved);
@@ -494,7 +276,6 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleLock = async () => {
-    setIsMobileEditMenuOpen(false);
     try {
       await lockEditMode();
     } catch {
@@ -515,7 +296,7 @@ export const TierListPage: React.FC = () => {
     });
   };
 
-  const handleSaveItemForm = (values: TierListItemFormValues) => {
+  const handleSaveItemForm = (values: ItemFormValues) => {
     const buildItemFields = (id: string, createdAt: number): RankedItem => ({
       id,
       title: values.title,
@@ -555,10 +336,7 @@ export const TierListPage: React.FC = () => {
       next.splice(getMiddleInsertIndex(current.length), 0, newItem);
       return {
         ...prev,
-        [activeCategory]: {
-          ...prev[activeCategory],
-          items: next,
-        },
+        [activeCategory]: { ...prev[activeCategory], items: next },
       };
     });
     setHighlightItemId(newItem.id);
@@ -585,10 +363,7 @@ export const TierListPage: React.FC = () => {
         next.splice(toIndex, 0, moved);
         return {
           ...prev,
-          [activeCategory]: {
-            ...prev[activeCategory],
-            items: next,
-          },
+          [activeCategory]: { ...prev[activeCategory], items: next },
         };
       });
       setHighlightItemId(null);
@@ -629,18 +404,15 @@ export const TierListPage: React.FC = () => {
               next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
               return {
                 ...prev,
-                [targetCategory]: {
-                  ...prev[targetCategory],
-                  items: next,
-                },
+                [targetCategory]: { ...prev[targetCategory], items: next },
               };
             });
-            setToast(null);
+            dismissToast();
           },
         });
       }
     },
-    [activeCategory, showToast]
+    [activeCategory, dismissToast, showToast]
   );
 
   const handleDiscardCategory = () => {
@@ -680,7 +452,6 @@ export const TierListPage: React.FC = () => {
 
       setSavedStore((prev) => ({ ...prev, [targetCategory]: committed }));
       setDraftStore((prev) => {
-        // Only overwrite the draft if it wasn't edited further while the PUT was in flight
         if (categoriesEqual(prev[targetCategory], sentDraft)) {
           return { ...prev, [targetCategory]: cloneCategoryData(committed) };
         }
@@ -777,63 +548,53 @@ export const TierListPage: React.FC = () => {
 
   return (
     <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
-      {/* Sticky Centered Floating Island Header */}
-      <header className="pointer-events-none sticky top-0 z-20 flex justify-center px-3 pt-3 sm:px-4 sm:pt-4">
-        <div
-          className={`${FLOATING_ISLAND_BASE_CLASS} w-full max-w-[390px] sm:w-auto sm:max-w-none flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4`}
-        >
-          {/* Row 1 (Mobile 3-col / Desktop Single Row) */}
-          <div className="w-full flex items-center justify-between sm:justify-center sm:w-auto gap-2 min-w-0">
-            <div className="flex items-center gap-2 shrink-0">
-              <MainBackLink className="hidden sm:flex" gapClassName="gap-1.5" />
-              <HeaderDivider />
-              <a
-                href="/gardenleave/"
-                title="Back to Garden Leave"
-                className="shrink-0 inline-flex items-center gap-1 text-slate-300 hover:text-sky-300 font-semibold transition-colors whitespace-nowrap"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                <span>Garden Leave</span>
-              </a>
-            </div>
-
+      <FloatingHeaderShell innerClassName="w-full max-w-[390px] sm:w-auto sm:max-w-none flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4">
+        <div className="w-full flex items-center justify-between sm:justify-center sm:w-auto gap-2 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <MainBackLink className="hidden sm:flex" gapClassName="gap-1.5" />
             <HeaderDivider />
-
-            <h1 className="flex items-center gap-1.5 font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-              <Trophy className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-              <span>Tier List</span>
-            </h1>
-
-            <a
-              href="/tiers/"
-              title="Open interactive stack-ranker & CSV/JSON tool"
-              className="sm:hidden shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:text-sky-300 hover:border-sky-500/40 transition whitespace-nowrap"
-            >
-              <Compass className="h-3 w-3 text-sky-400" aria-hidden="true" />
-              <span>Ranker</span>
-            </a>
+            <BackLink
+              href="/gardenleave/"
+              label="Garden Leave"
+              title="Back to Garden Leave"
+              gapClassName="gap-1"
+            />
           </div>
 
           <HeaderDivider />
 
+          <h1 className="flex items-center gap-1.5 font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+            <Trophy className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+            <span>Tier List</span>
+          </h1>
+
           <a
             href="/tiers/"
             title="Open interactive stack-ranker & CSV/JSON tool"
-            className="hidden sm:inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-sky-300 hover:border-sky-500/40 transition"
+            className="sm:hidden shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:text-sky-300 hover:border-sky-500/40 transition whitespace-nowrap"
           >
-            <Compass className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            <span>Ranker Tool</span>
+            <Compass className="h-3 w-3 text-sky-400" aria-hidden="true" />
+            <span>Ranker</span>
           </a>
         </div>
-      </header>
 
-      {/* Main Content */}
+        <HeaderDivider />
+
+        <a
+          href="/tiers/"
+          title="Open interactive stack-ranker & CSV/JSON tool"
+          className="hidden sm:inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-sky-300 hover:border-sky-500/40 transition"
+        >
+          <Compass className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+          <span>Ranker Tool</span>
+        </a>
+      </FloatingHeaderShell>
+
       <main
         className={`w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 ${
           isEditMode ? 'pb-28 sm:pb-14' : 'pb-14'
         } space-y-3 sm:space-y-4 flex-1`}
       >
-        {/* Toast Banner (floats above sticky bottom Edit bar on mobile so feedback stays visible) */}
         {toast && (
           <div
             role="status"
@@ -857,7 +618,7 @@ export const TierListPage: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={() => setToast(null)}
+                onClick={dismissToast}
                 className="text-sky-300 hover:text-white text-xs"
               >
                 Dismiss
@@ -866,9 +627,7 @@ export const TierListPage: React.FC = () => {
           </div>
         )}
 
-        {/* Top Control Row: Category Tabs + Board/List Toggle + Curve Explorer, PNG & Edit */}
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Category Tabs */}
           <div
             role="tablist"
             aria-label="Tier list categories"
@@ -908,8 +667,7 @@ export const TierListPage: React.FC = () => {
             })}
           </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <div
               role="group"
               aria-label="Display mode"
@@ -997,160 +755,23 @@ export const TierListPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Edit Mode Action Bar (Sticky bottom bar on mobile, inline top bar on desktop) */}
         {isEditMode && (
-          <section
-            data-testid="edit-mode-toolbar"
-            className="fixed bottom-0 inset-x-0 z-30 border-t border-sky-500/35 bg-slate-900/95 backdrop-blur-md px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:static sm:z-auto sm:rounded-2xl sm:border sm:bg-sky-950/25 sm:px-3.5 sm:py-2.5 sm:shadow-none flex items-center justify-between gap-2 sm:gap-2.5 sm:flex-wrap"
-          >
-            <div className="flex flex-1 sm:flex-none sm:flex-wrap items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingItem(null);
-                  setIsItemModalOpen(true);
-                }}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 transition whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add Item</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!isActiveDirty || isSaving}
-                onClick={handlePersistCategory}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 transition disabled:opacity-40 whitespace-nowrap"
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isSaving ? 'Saving…' : 'Save Changes'}</span>
-                {isActiveDirty && !isSaving && (
-                  <span
-                    className="sm:hidden h-1.5 w-1.5 rounded-full bg-amber-950 shrink-0"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-
-              {isActiveDirty && (
-                <button
-                  type="button"
-                  onClick={handleDiscardCategory}
-                  className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 px-2.5 py-1.5 text-slate-300 transition"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Discard</span>
-                </button>
-              )}
-
-              <span className="hidden sm:inline font-mono text-[11px] text-slate-400">
-                v{activeSaved.version || 0}
-                {isActiveDirty ? ' · unsaved changes' : ' · synced'}
-              </span>
-            </div>
-
-            {/* Mobile overflow menu for secondary Edit actions */}
-            <div ref={mobileEditMenuRef} className="relative sm:hidden shrink-0">
-              <button
-                type="button"
-                aria-label="More edit actions"
-                aria-expanded={isMobileEditMenuOpen}
-                onClick={() => setIsMobileEditMenuOpen((open) => !open)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-700/90 bg-slate-800/80 text-slate-200 hover:bg-slate-800 transition"
-              >
-                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              </button>
-
-              {isMobileEditMenuOpen && (
-                <div className="absolute bottom-full right-0 mb-2 w-48 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-2xl backdrop-blur-md z-50 text-xs space-y-0.5">
-                  <div className="px-2.5 py-1.5 font-mono text-[11px] text-slate-400 border-b border-slate-800 mb-1">
-                    v{activeSaved.version || 0}
-                    {isActiveDirty ? ' · unsaved' : ' · synced'}
-                  </div>
-                  {isActiveDirty && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMobileEditMenuOpen(false);
-                        handleDiscardCategory();
-                      }}
-                      className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-amber-200 hover:bg-slate-800 transition"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Discard Changes</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileEditMenuOpen(false);
-                      handleOpenRevisions();
-                    }}
-                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-slate-200 hover:bg-slate-800 transition"
-                  >
-                    <History className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                    <span>History</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileEditMenuOpen(false);
-                      handleDownloadJsonBackup();
-                    }}
-                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-slate-200 hover:bg-slate-800 transition"
-                  >
-                    <FileJson className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                    <span>JSON Backup</span>
-                  </button>
-                  <div className="my-1 h-px bg-slate-800" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileEditMenuOpen(false);
-                      handleLock();
-                    }}
-                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-rose-200 hover:bg-slate-800 transition"
-                  >
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Lock</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Desktop secondary Edit actions */}
-            <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-xs">
-              <button
-                type="button"
-                onClick={handleOpenRevisions}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/80 hover:bg-slate-800 px-2.5 py-1.5 text-slate-300 transition"
-              >
-                <History className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                <span>History</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadJsonBackup}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/80 hover:bg-slate-800 px-2.5 py-1.5 text-slate-300 transition"
-              >
-                <FileJson className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                <span>JSON</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLock}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/80 hover:border-rose-500/40 hover:text-rose-200 px-2.5 py-1.5 text-slate-300 transition"
-              >
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Lock</span>
-              </button>
-            </div>
-          </section>
+          <EditModeToolbar
+            version={activeSaved.version}
+            isDirty={isActiveDirty}
+            isSaving={isSaving}
+            onAddItem={() => {
+              setEditingItem(null);
+              setIsItemModalOpen(true);
+            }}
+            onSave={handlePersistCategory}
+            onDiscard={handleDiscardCategory}
+            onOpenHistory={handleOpenRevisions}
+            onDownloadJson={handleDownloadJsonBackup}
+            onLock={handleLock}
+          />
         )}
 
-        {/* Save Conflict / Error Banner */}
         {saveError && (
           <div
             role="alert"
@@ -1171,7 +792,6 @@ export const TierListPage: React.FC = () => {
           </div>
         )}
 
-        {/* Quota Summary Bar + Curve Controls */}
         <section className="rounded-2xl border border-slate-800/90 bg-slate-900/75 p-2.5 sm:p-3.5 space-y-2 sm:space-y-3 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-slate-400">
@@ -1228,7 +848,6 @@ export const TierListPage: React.FC = () => {
           <QuotaStrip buckets={computed.buckets} total={computed.total} />
         </section>
 
-        {/* Main Content: Loading / Error / Empty / Board / List */}
         {isLoading ? (
           <div
             data-testid="tierlist-loading"
@@ -1296,216 +915,32 @@ export const TierListPage: React.FC = () => {
             }
             onSelectItem={(entry) => setInspectedItemId(entry.item.id)}
           />
-        ) : isEditMode ? (
+        ) : (
           <LiveRankedList
             assignments={computed.assignments}
-            highlightItemId={highlightItemId}
-            onMoveItem={handleMoveItem}
-            onEditItem={(item) => {
-              setEditingItem(item);
-              setIsItemModalOpen(true);
-            }}
-            onDeleteItem={handleDeleteItem}
+            readOnly={!isEditMode}
+            highlightItemId={isEditMode ? highlightItemId : null}
+            onMoveItem={isEditMode ? handleMoveItem : undefined}
+            onEditItem={
+              isEditMode
+                ? (item) => {
+                    setEditingItem(item);
+                    setIsItemModalOpen(true);
+                  }
+                : undefined
+            }
+            onDeleteItem={isEditMode ? handleDeleteItem : undefined}
           />
-        ) : (
-          <div data-testid="showcase-ranked-list" className="space-y-1.5">
-            {computed.assignments.map((entry, idx) => {
-              const prevTierIndex = idx > 0 ? computed.assignments[idx - 1].tierIndex : -1;
-              const showDivider = entry.tierIndex !== prevTierIndex;
-              const { item } = entry;
-              const metaParts = [
-                item.city && item.city !== item.title ? item.city : null,
-                item.country && item.country !== item.title ? item.country : null,
-                item.date,
-                item.subtitle && item.subtitle !== item.date && item.subtitle !== item.tag
-                  ? item.subtitle
-                  : null,
-              ].filter(Boolean);
-
-              return (
-                <React.Fragment key={item.id}>
-                  {showDivider && (
-                    <div className="flex items-center gap-2.5 pt-2.5 pb-1 px-1">
-                      <span
-                        className={`rounded-lg px-2 py-0.5 text-xs font-bold ${entry.style.railBg} ${entry.style.railText}`}
-                      >
-                        Tier {entry.tierLabel}
-                      </span>
-                      <span className="flex-1 h-px bg-slate-800/90" aria-hidden="true" />
-                    </div>
-                  )}
-
-                  <div
-                    data-testid="showcase-list-row"
-                    data-tier={entry.tierLabel}
-                    className="rounded-xl border border-slate-800/90 bg-slate-900/80 px-3 py-2.5 flex items-center gap-3 hover:border-slate-700 transition"
-                  >
-                    <div
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${entry.style.railBg} ${entry.style.railText}`}
-                    >
-                      {entry.tierLabel}
-                    </div>
-                    <span className="font-mono text-xs text-slate-400 w-7 text-right tabular-nums shrink-0">
-                      #{entry.rank}
-                    </span>
-
-                    {item.image ? (
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                        className="h-10 w-10 rounded-lg object-cover border border-slate-800 shrink-0"
-                      />
-                    ) : item.flag ? (
-                      <span
-                        className="h-9 w-9 rounded-lg border border-slate-800 bg-slate-950/90 flex items-center justify-center text-lg shrink-0 select-none"
-                        aria-hidden="true"
-                      >
-                        {item.flag}
-                      </span>
-                    ) : null}
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-slate-100 truncate">
-                          {item.title}
-                        </span>
-                        {item.tag && (
-                          <span className="rounded-md border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[11px] font-mono text-slate-300">
-                            {item.tag}
-                          </span>
-                        )}
-                      </div>
-                      {metaParts.length > 0 && (
-                        <div className="text-xs font-mono text-slate-400 truncate mt-0.5">
-                          {metaParts.join(' · ')}
-                        </div>
-                      )}
-                      {item.details && (
-                        <p className="text-xs text-slate-300/90 mt-1 leading-relaxed">
-                          {item.details}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </React.Fragment>
-              );
-            })}
-          </div>
         )}
       </main>
 
-      {/* Lightweight Card Inspection Modal (Bottom Sheet on Mobile) */}
-      {inspectedEntry && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={inspectedEntry.item.title}
-          onClick={() => setInspectedItemId(null)}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-4 shadow-2xl space-y-3 max-h-[88dvh] overflow-y-auto"
-          >
-            <div
-              className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
-              aria-hidden="true"
-            />
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`h-9 w-9 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${inspectedEntry.style.railBg} ${inspectedEntry.style.railText}`}
-                >
-                  {inspectedEntry.tierLabel}
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-base font-bold text-white truncate flex items-center gap-1.5">
-                    {inspectedEntry.item.flag && (
-                      <span aria-hidden="true">{inspectedEntry.item.flag}</span>
-                    )}
-                    <span className="truncate">{inspectedEntry.item.title}</span>
-                  </h3>
-                  <p className="text-xs font-mono text-slate-400">
-                    Rank #{inspectedEntry.rank} of {computed.total}
-                    {inspectedEntry.item.date ? ` · ${inspectedEntry.item.date}` : ''}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close details"
-                onClick={() => setInspectedItemId(null)}
-                className="p-2 sm:p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <InspectItemSheet
+        assignments={computed.assignments}
+        inspectedIndex={inspectedIndex}
+        disableKeyboardNav={isItemModalOpen || isUnlockOpen || isRevisionsOpen}
+        onSelectId={setInspectedItemId}
+      />
 
-            {inspectedEntry.item.image && (
-              <img
-                src={inspectedEntry.item.image}
-                alt={inspectedEntry.item.title}
-                className="w-full aspect-[16/10] object-cover rounded-xl border border-slate-800 bg-slate-950"
-              />
-            )}
-
-            <div className="space-y-1.5 text-xs">
-              {(inspectedEntry.item.city || inspectedEntry.item.country) && (
-                <div className="font-mono text-slate-400">
-                  {[inspectedEntry.item.city, inspectedEntry.item.country]
-                    .filter((v, i, arr) => v && arr.indexOf(v) === i)
-                    .join(', ')}
-                  {inspectedEntry.item.subtitle &&
-                  inspectedEntry.item.subtitle !== inspectedEntry.item.city &&
-                  inspectedEntry.item.subtitle !== inspectedEntry.item.country
-                    ? ` · ${inspectedEntry.item.subtitle}`
-                    : ''}
-                </div>
-              )}
-              {inspectedEntry.item.details && (
-                <p className="text-sm text-slate-200 leading-relaxed">
-                  {inspectedEntry.item.details}
-                </p>
-              )}
-            </div>
-
-            {computed.assignments.length > 1 && (
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/90 text-xs">
-                <button
-                  type="button"
-                  aria-label="Previous item"
-                  disabled={inspectedIndex <= 0}
-                  onClick={() =>
-                    setInspectedItemId(computed.assignments[inspectedIndex - 1].item.id)
-                  }
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 min-h-[44px] sm:min-h-0 font-medium text-slate-200 disabled:opacity-35 transition"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Previous</span>
-                </button>
-                <span className="font-mono text-slate-400 tabular-nums">
-                  #{inspectedEntry.rank} / {computed.total}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Next item"
-                  disabled={inspectedIndex >= computed.assignments.length - 1}
-                  onClick={() =>
-                    setInspectedItemId(computed.assignments[inspectedIndex + 1].item.id)
-                  }
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 min-h-[44px] sm:min-h-0 font-medium text-slate-200 disabled:opacity-35 transition"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Unlock Edit Mode Passphrase Modal */}
       <UnlockModal
         isOpen={isUnlockOpen}
         isSubmitting={isUnlocking}
@@ -1514,10 +949,10 @@ export const TierListPage: React.FC = () => {
         onSubmit={handleUnlockSubmit}
       />
 
-      {/* Add / Edit Item Modal (URL/Emoji only — Option 3A) */}
-      <TierListEditModal
+      <ItemFormModal
         isOpen={isItemModalOpen}
         category={activeCategory}
+        imageMode="url-only"
         editingItem={editingItem}
         currentListLength={activeDraft.items.length}
         onClose={() => {
@@ -1532,7 +967,6 @@ export const TierListPage: React.FC = () => {
         }}
       />
 
-      {/* D1 Revision History Modal */}
       <RevisionsModal
         isOpen={isRevisionsOpen}
         categoryLabel={activeCategoryLabel}

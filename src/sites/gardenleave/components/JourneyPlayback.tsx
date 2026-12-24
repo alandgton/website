@@ -1,11 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
-  Camera,
   ChevronLeft,
   ChevronRight,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   X,
@@ -18,11 +15,7 @@ import {
   TransitMode,
   TransitModeStyleConfig,
 } from '../config/types';
-import {
-  CityPhotoCarousel,
-  getDisplayPhotoCaption,
-  PostcardStackImage,
-} from './CityPhotoCarousel';
+import { MobilePlaybackPhotoStrip } from './MobilePlaybackPhotoStrip';
 import { TransitModeLegendItems } from './TransitLegendBar';
 import { formatNights } from '../utils/itineraryStats';
 import {
@@ -174,6 +167,7 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
           <button
             type="button"
             onClick={() => onToggleEnabled(false)}
+            aria-label="Close Playback"
             title="Close Playback"
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
           >
@@ -186,120 +180,14 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
         <div className="pt-1.5 sm:pt-2 flex flex-col gap-1.5 sm:gap-2">
           {/* Docked Mobile Photo Strip (sm:hidden) — keeps the upper map canvas 100% unobstructed on iPhone */}
           {hasPhotos && activePhoto && (
-            <div className="sm:hidden rounded-xl border border-slate-800/90 bg-slate-950/85 p-1.5">
-              {isMobilePhotoExpanded ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1 text-[11px]">
-                    <span className="flex items-center gap-1.5 font-semibold text-white">
-                      <Camera className="h-3 w-3 text-sky-400" />
-                      <span>{destCity?.name ?? currentLeg.dest}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsMobilePhotoExpanded(false)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-[10px] font-medium text-slate-300"
-                    >
-                      <Minimize2 className="h-3 w-3 text-sky-400" />
-                      <span>Compact</span>
-                    </button>
-                  </div>
-                  <CityPhotoCarousel
-                    photos={destPhotos}
-                    cityName={destCity?.name ?? currentLeg.dest}
-                    activeIndex={safePhotoIndex}
-                    onChangeIndex={(idx) => onChangePhotoIndex?.(idx)}
-                  />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2.5">
-                  {/* Compact Thumbnail (Tap to expand in-place) */}
-                  <button
-                    type="button"
-                    onClick={() => setIsMobilePhotoExpanded(true)}
-                    className="relative h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-900"
-                    title="Tap to enlarge photo"
-                  >
-                    <PostcardStackImage
-                      photo={activePhoto}
-                      cityName={destCity?.name ?? currentLeg.dest}
-                    />
-                  </button>
-
-                  {/* Caption & Multi-Photo Progress */}
-                  <button
-                    type="button"
-                    onClick={() => setIsMobilePhotoExpanded(true)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
-                      <Camera className="h-3 w-3 shrink-0 text-sky-400" />
-                      <span className="truncate">{destCity?.name ?? currentLeg.dest}</span>
-                      {destPhotos.length > 1 && (
-                        <span className="shrink-0 rounded bg-sky-500/15 border border-sky-400/30 px-1 py-px font-mono text-[9px] text-sky-300">
-                          {safePhotoIndex + 1}/{destPhotos.length}
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {getDisplayPhotoCaption(activePhoto.caption) || 'Tap to expand photo'}
-                    </p>
-                    {destPhotos.length > 1 && (
-                      <div className="mt-1 flex items-center gap-1">
-                        {destPhotos.map((p, idx) => (
-                          <span
-                            key={p.id}
-                            className={`h-1 rounded-full transition-all ${
-                              idx === safePhotoIndex ? 'w-3 bg-sky-400' : 'w-1 bg-slate-600'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </button>
-
-                  {/* Prev / Next & Expand Controls */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    {destPhotos.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onChangePhotoIndex?.(
-                              (safePhotoIndex - 1 + destPhotos.length) % destPhotos.length
-                            );
-                          }}
-                          aria-label="Previous photo"
-                          className="rounded-lg border border-slate-800 bg-slate-900 p-1 text-slate-300 active:bg-slate-800"
-                        >
-                          <ChevronLeft className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onChangePhotoIndex?.((safePhotoIndex + 1) % destPhotos.length);
-                          }}
-                          aria-label="Next photo"
-                          className="rounded-lg border border-slate-800 bg-slate-900 p-1 text-slate-300 active:bg-slate-800"
-                        >
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setIsMobilePhotoExpanded(true)}
-                      aria-label="Expand photo"
-                      title="Expand photo"
-                      className="rounded-lg border border-slate-800 bg-slate-900 p-1 text-sky-400 active:bg-slate-800"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <MobilePlaybackPhotoStrip
+              cityName={destCity?.name ?? currentLeg.dest}
+              photos={destPhotos}
+              safePhotoIndex={safePhotoIndex}
+              isExpanded={isMobilePhotoExpanded}
+              onToggleExpanded={setIsMobilePhotoExpanded}
+              onChangePhotoIndex={onChangePhotoIndex}
+            />
           )}
 
           {/* Active Leg Metadata Banner */}
@@ -357,25 +245,27 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
                 type="button"
                 onClick={onPrev}
                 disabled={currentIndex <= 0}
+                aria-label="Previous Leg"
                 title="Previous Leg"
                 className="rounded-lg border border-slate-800 bg-slate-800/70 p-1.5 text-slate-200 hover:bg-slate-700 disabled:opacity-35 transition"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Pause Journey' : 'Play Journey'}
                 title={isPlaying ? 'Pause Journey' : 'Play Journey'}
                 className="flex items-center gap-1 rounded-lg bg-sky-500 hover:bg-sky-400 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-sm shadow-sky-500/30 transition"
               >
                 {isPlaying ? (
                   <>
-                    <Pause className="h-3.5 w-3.5 fill-current" />
+                    <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     <span>Pause</span>
                   </>
                 ) : (
                   <>
-                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     <span>Play</span>
                   </>
                 )}
@@ -384,10 +274,11 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
                 type="button"
                 onClick={onNext}
                 disabled={currentIndex >= totalLegs - 1}
+                aria-label="Next Leg"
                 title="Next Leg"
                 className="rounded-lg border border-slate-800 bg-slate-800/70 p-1.5 text-slate-200 hover:bg-slate-700 disabled:opacity-35 transition"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -396,6 +287,7 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
               <span className="font-mono text-[10px] text-slate-500">1</span>
               <input
                 type="range"
+                aria-label="Journey leg scrubber"
                 min={0}
                 max={Math.max(0, totalLegs - 1)}
                 value={currentIndex}

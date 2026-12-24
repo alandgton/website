@@ -1,6 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { RotateCcw, Tags } from 'lucide-react';
-import { getDefaultLabelsForCount, resolveTierLabels } from '../core/tierDistributions';
+import { useDismissablePopover } from '../../shared/hooks';
+import { getDefaultLabelsForCount, resolveTierLabels } from './tierDistributions';
 
 interface TierLabelEditorProps {
   tierCount: number;
@@ -19,6 +20,9 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
 
   const defaults = getDefaultLabelsForCount(tierCount);
   const resolved = resolveTierLabels(tierCount, customLabels);
+  const close = useCallback(() => setIsOpen(false), []);
+
+  useDismissablePopover(isOpen, popoverRef, close);
 
   useLayoutEffect(() => {
     if (!isOpen || !panelRef.current || !popoverRef.current) return;
@@ -27,7 +31,6 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
     const panelW = panel.offsetWidth || 240;
     const viewportW = window.innerWidth;
     const edgePad = 12;
-    // Default right-aligned with anchor; clamp shift so it never clips left or right
     let offsetLeft = anchor.width - panelW;
     const absLeft = anchor.left + offsetLeft;
     if (absLeft < edgePad) {
@@ -38,24 +41,6 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
     panel.style.left = `${offsetLeft}px`;
     panel.style.right = 'auto';
   }, [isOpen, tierCount]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen]);
 
   const handleLabelChange = (idx: number, val: string) => {
     const next = [...resolved];

@@ -9,9 +9,7 @@ export interface HomeProfileConfig {
 export interface CatCoatPalette {
   cream: string;
   creamShadow: string;
-  ginger: string;
   gingerDeep: string;
-  gingerLight: string;
   charcoal: string;
   charcoalDeep: string;
   charcoalHighlight: string;
@@ -34,8 +32,6 @@ export interface HomeCatConfig {
   coatLabel: string;
   /** Three representative coat swatch hex colors displayed in the tab pill. */
   swatchColors: [string, string, string];
-  /** Subtle secondary caption beside the name badge. */
-  subtitle: string;
   /** Interaction hint displayed beneath the 3D viewport on pointer devices. */
   desktopHint: string;
   /** Interaction hint displayed beneath the 3D viewport on coarse/touch viewports. */
@@ -64,15 +60,12 @@ export const CANDY_CAT_CONFIG: HomeCatConfig = {
   name: 'Candy',
   coatLabel: 'Calico',
   swatchColors: ['#f4f0e8', '#cd7527', '#1d1915'],
-  subtitle: 'Say hi',
   desktopHint: 'Stroke over Candy to pet · Drag outside to orbit',
   touchHint: 'Stroke to pet · Drag outside to rotate',
   palette: {
     cream: '#f4f0e8',
     creamShadow: '#d8d0c2',
-    ginger: '#cd7527',
     gingerDeep: '#8c3f11',
-    gingerLight: '#e5a352',
     charcoal: '#1d1915',
     charcoalDeep: '#0e0c0a',
     charcoalHighlight: '#8b7452',
@@ -93,15 +86,12 @@ export const GILBERT_CAT_CONFIG: HomeCatConfig = {
   name: 'Gilbert',
   coatLabel: 'Bicolor',
   swatchColors: ['#f6f6f3', '#4f535a', '#24262a'],
-  subtitle: 'Say hi',
   desktopHint: 'Stroke over Gilbert to pet · Drag outside to orbit',
   touchHint: 'Stroke to pet · Drag outside to rotate',
   palette: {
     cream: '#f6f6f3',
     creamShadow: '#d8dbe0',
-    ginger: '#4f535a',
     gingerDeep: '#2d3036',
-    gingerLight: '#7a7e85',
     charcoal: '#3f4247',
     charcoalDeep: '#24262a',
     charcoalHighlight: '#7a7e85',

@@ -23,13 +23,12 @@ export interface ComputedLineEntry {
 
 export interface GeographyPathItem {
   id: string;
-  normName: string;
+  normName?: string;
   d: string;
 }
 
 export interface SetoIslandPathItem {
   id: string;
-  name: string;
   d: string;
 }
 

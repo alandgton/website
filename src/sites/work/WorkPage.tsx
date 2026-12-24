@@ -7,7 +7,11 @@ import { WorkHeader } from './components/WorkHeader';
  * Alan Ton @ Work — Mobile-first vertical experience timeline.
  */
 export const WorkPage: React.FC = () => {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(['citadel']));
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
+    const initialId =
+      EXPERIENCE_ENTRIES.find((entry) => entry.isCurrent)?.id ?? EXPERIENCE_ENTRIES[0]?.id;
+    return initialId ? new Set([initialId]) : new Set();
+  });
 
   const allExpanded =
     EXPERIENCE_ENTRIES.length > 0 &&

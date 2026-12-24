@@ -1,6 +1,10 @@
 import { ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { RankedItem, TierAssignment, TierBucket } from './types';
 
+export function getTierCardSubtitle(item: Pick<RankedItem, 'title' | 'city'>, showMeta = true): string {
+  return showMeta && item.city && item.city !== item.title ? item.city : '';
+}
+
 interface TierBoardProps<T extends RankedItem> {
   buckets: readonly TierBucket<T>[];
   interactive?: boolean;
@@ -53,8 +57,7 @@ export function TierBoard<T extends RankedItem>({
               bucket.items.map((entry) => {
                 const { item, rank, index } = entry;
                 const isNew = highlightItemId === item.id;
-                const metaLabel =
-                  showMeta && item.city && item.city !== item.title ? item.city : '';
+                const metaLabel = getTierCardSubtitle(item, showMeta);
 
                 return (
                   <div

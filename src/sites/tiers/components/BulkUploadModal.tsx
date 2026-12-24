@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, FileJson, Upload, X } from 'lucide-react';
+import { BottomSheetModal } from '../../shared/BottomSheetModal';
+import { triggerTextDownload } from '../../shared/download';
 import {
   parseCsvItems,
   parseJsonItems,
   SAMPLE_CSV_TEMPLATE,
   SAMPLE_JSON_TEMPLATE,
-  triggerTextDownload,
 } from '../core/csvJsonCodec';
 import { getMiddleInsertIndex } from '../core/tierDistributions';
 import { RankedItem } from '../core/types';
@@ -39,20 +40,6 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
     setError(null);
     setInsertMode('middle');
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
 
   const detectFormatAndLoad = (text: string, filename?: string) => {
     setError(null);
@@ -99,23 +86,15 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
   const medianIdx = getMiddleInsertIndex(currentListLength);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Bulk Upload CSV or JSON"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    <BottomSheetModal
+      isOpen={isOpen}
+      ariaLabel="Bulk Upload CSV or JSON"
+      maxWidthClassName="sm:max-w-xl"
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      panelClassName="space-y-4 sm:my-auto"
     >
-      <form
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={handleSubmit}
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto sm:my-auto"
-      >
-        <div
-          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
-          aria-hidden="true"
-        />
-        {/* Header */}
+      {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-white">Bulk Upload (CSV / JSON)</h2>
@@ -307,7 +286,6 @@ export const BulkUploadModal: React.FC<BulkUploadModalProps> = ({
             Import Items
           </button>
         </div>
-      </form>
-    </div>
+    </BottomSheetModal>
   );
 };

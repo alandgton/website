@@ -215,7 +215,7 @@ function writeTabicoPixel(
  * - Broad fiery apricot flame above her left eye (+X), warm golden-ochre cheek warmth,
  *   multi-tone forehead M-stripes, and crisp sweeping black mascara lines
  */
-export function createHeadCalicoTexture(
+function createHeadCalicoTexture(
   palette: CatCoatPalette,
   width = 1024,
   height = 512,
@@ -536,7 +536,7 @@ export function createHeadCalicoTexture(
  * - Lower Rump (Aerial Photo!): Cool SILVER-ASH / PEWTER-GREY frosted tabby coat with jet-black marbling,
  *   deep burnt-mahogany outer haunch shading, and a tiny warm amber-chestnut fleck at top-center tail base!
  */
-export function createTorsoCalicoTexture(
+function createTorsoCalicoTexture(
   palette: CatCoatPalette,
   width = 1024,
   height = 512,
@@ -813,7 +813,7 @@ export function createTorsoCalicoTexture(
  *   feathering strand-by-strand into snowy-white forearm with soft inner-leg shading.
  * - 'left' (+X, viewer's right): plush snowy-white foreleg with gentle realistic shadow depth.
  */
-export function createForelegTexture(
+function createForelegTexture(
   palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
@@ -889,7 +889,7 @@ export function createForelegTexture(
  * - 'left' (+X): soft golden-orange & light tabby feathering across the upper-rear hock into plush snowy white.
  * - 'right' (-X): dark charcoal-brown tabby across the upper-rear hip/hock into plush snowy white.
  */
-export function createHindLegTexture(
+function createHindLegTexture(
   palette: CatCoatPalette,
   side: 'left' | 'right',
   size = 256,
@@ -963,7 +963,7 @@ export function createHindLegTexture(
  * Generates high-detail hair-strand fur textures for cream paws, asymmetric orange-chestnut ears,
  * and warm amber-brown eyelid shells (Aerial + Photo 5 accurate!).
  */
-export function createSolidFurTexture(
+function createSolidFurTexture(
   palette: CatCoatPalette,
   tone: 'cream' | 'leftEar' | 'rightEar' | 'eyelidTabby',
 ): THREE.CanvasTexture {
@@ -1050,7 +1050,7 @@ export function createSolidFurTexture(
  * Generates a high-detail hair-strand ringed Tabico tail texture with silver-pewter frost,
  * warm russet-mahogany undertones, and crisp dark espresso tabby rings.
  */
-export function createTailCalicoTexture(palette: CatCoatPalette): THREE.CanvasTexture {
+function createTailCalicoTexture(palette: CatCoatPalette): THREE.CanvasTexture {
   const width = 256;
   const height = 512;
   const canvas = document.createElement('canvas');
@@ -1111,7 +1111,7 @@ export function createTailCalicoTexture(palette: CatCoatPalette): THREE.CanvasTe
   return finalizeTexture(canvas, THREE.SRGBColorSpace);
 }
 
-export const CANDY_BUILD: CatBuildProfile = {
+const CANDY_BUILD: CatBuildProfile = {
   torsoBodyScale: 1.0,
   torsoNeckScale: 1.0,
   torsoDepthScale: 1.0,
@@ -1138,7 +1138,7 @@ export const CANDY_BUILD: CatBuildProfile = {
   tailCurveScale: 1.0,
 };
 
-export const CANDY_MATERIALS: CatMaterialProfile = {
+const CANDY_MATERIALS: CatMaterialProfile = {
   sheenTint: '#fff0dc',
   eyelidUndercoatShade: 0.95,
   eyelidRimColor: '#231b18',

@@ -203,7 +203,7 @@ export function LandingPage() {
                 <div
                   ref={wheelRef}
                   onScroll={handleWheelScroll}
-                  className="wheel-scroll relative z-10 h-full overflow-y-auto overflow-x-hidden overscroll-contain overscroll-x-none touch-pan-y"
+                  className="wheel-scroll relative z-10 h-full overflow-y-auto"
                 >
                   {/* Top & bottom spacers allow first/last items to center cleanly */}
                   <div className="h-[44px]" aria-hidden="true" />

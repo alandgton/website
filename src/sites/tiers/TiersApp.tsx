@@ -12,10 +12,8 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { useDismissablePopover, useToast } from '../shared/hooks';
 import { BulkInsertMode, BulkUploadModal } from './components/BulkUploadModal';
-import { ItemFormValues, ItemModal } from './components/ItemModal';
-import { LiveRankedList } from './components/LiveRankedList';
-import { TierLabelEditor } from './components/TierLabelEditor';
 import {
   exportAssignmentsToCsv,
   exportAssignmentsToJson,
@@ -23,6 +21,8 @@ import {
   triggerTextDownload,
 } from './core/csvJsonCodec';
 import { exportTierBoardPng } from './core/exportPng';
+import { ItemFormModal, ItemFormValues } from './core/ItemFormModal';
+import { LiveRankedList } from './core/LiveRankedList';
 import { DistributionControls, QuotaStrip } from './core/QuotaStrip';
 import { TierBoard } from './core/TierBoard';
 import {
@@ -31,6 +31,7 @@ import {
   DISTRIBUTION_META,
   getMiddleInsertIndex,
 } from './core/tierDistributions';
+import { TierLabelEditor } from './core/TierLabelEditor';
 import { RankedItem, TierConfig } from './core/types';
 import { createSampleItems } from './utils/sampleData';
 import {
@@ -46,10 +47,7 @@ export const TiersApp: React.FC = () => {
   const [isHydrated, setIsHydrated] = useState(false);
 
   const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{
-    message: string;
-    action?: { label: string; onClick: () => void };
-  } | null>(null);
+  const { toast, showToast, dismissToast } = useToast(3600);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
 
@@ -59,28 +57,13 @@ export const TiersApp: React.FC = () => {
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const closeExportMenu = useCallback(() => setIsExportMenuOpen(false), []);
 
-  const showToast = useCallback(
-    (message: string, action?: { label: string; onClick: () => void }) => {
-      setToast({ message, action });
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
-        toastTimerRef.current = null;
-      }, action ? 5000 : 3600);
-    },
-    []
-  );
+  useDismissablePopover(isExportMenuOpen, exportMenuRef, closeExportMenu);
 
   useEffect(() => {
     return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
@@ -126,24 +109,6 @@ export const TiersApp: React.FC = () => {
       }
     };
   }, [config, isHydrated, items, viewMode]);
-
-  useEffect(() => {
-    if (!isExportMenuOpen) return;
-    const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
-        setIsExportMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsExportMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isExportMenuOpen]);
 
   const computed = useMemo(
     () => assignItemsToTiers(items, config),
@@ -275,12 +240,12 @@ export const TiersApp: React.FC = () => {
               next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
               return next;
             });
-            setToast(null);
+            dismissToast();
           },
         });
       }
     },
-    [showToast]
+    [dismissToast, showToast]
   );
 
   const handleResetSession = async () => {
@@ -457,7 +422,7 @@ export const TiersApp: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={() => setToast(null)}
+                onClick={dismissToast}
                 className="text-sky-300 hover:text-white text-xs"
               >
                 Dismiss
@@ -596,10 +561,11 @@ export const TiersApp: React.FC = () => {
       </main>
 
       {/* Modals */}
-      <ItemModal
+      <ItemFormModal
         isOpen={isItemModalOpen}
         editingItem={editingItem}
         currentListLength={items.length}
+        imageMode="upload-or-url"
         onClose={() => {
           setIsItemModalOpen(false);
           setEditingItem(null);

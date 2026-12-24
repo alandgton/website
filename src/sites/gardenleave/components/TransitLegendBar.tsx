@@ -43,7 +43,7 @@ export const TransitModeLegendItems: React.FC<TransitModeLegendItemsProps> = ({
           >
             <span className="sr-only">{style.label}</span>
             {/* Solid directional transit line preview */}
-            <svg width="26" height="10" viewBox="0 0 26 10" className="shrink-0">
+            <svg width="26" height="10" viewBox="0 0 26 10" className="shrink-0" aria-hidden="true">
               <line
                 x1="1"
                 y1="5"

@@ -219,9 +219,6 @@ export function mapCitiesToAdmin1Features(
         if (!isPointNearBounds(probeLon, probeLat, item)) continue;
         if (geoContains(item.feature, [probeLon, probeLat])) {
           matchedIds.add(item.id);
-          if (item.normAdmin) {
-            subdividedCountryNames.add(item.normAdmin);
-          }
           break;
         }
       }

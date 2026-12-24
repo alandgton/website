@@ -1,3 +1,5 @@
+import { triggerBlobDownload } from '../../shared/download';
+import { getTierCardSubtitle } from './TierBoard';
 import { TierBucket } from './types';
 
 export interface ExportPngOptions {
@@ -232,10 +234,7 @@ export async function exportTierBoardPng({
         const textX = tx + thumbSize + 9;
         const textMaxW = cardWidth - (textX - cx) - 8;
 
-        const sub =
-          showMeta && entry.item.city && entry.item.city !== entry.item.title
-            ? entry.item.city
-            : '';
+        const sub = getTierCardSubtitle(entry.item, showMeta);
 
         if (sub) {
           ctx.fillStyle = '#f8fafc';
@@ -290,12 +289,5 @@ export async function exportTierBoardPng({
   canvas.height = 0;
   if (!blob) return;
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename.endsWith('.png') ? filename : `${filename}.png`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  triggerBlobDownload(blob, filename.endsWith('.png') ? filename : `${filename}.png`);
 }
