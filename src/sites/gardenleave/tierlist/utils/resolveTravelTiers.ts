@@ -94,6 +94,19 @@ function normalizeCountryKey(
   return rawCountry || 'Other';
 }
 
+function buildDescriptionMap(
+  entries: readonly { id: string; description?: string }[]
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const entry of entries) {
+    const desc = entry.description?.trim();
+    if (desc) {
+      map.set(entry.id.trim().toLowerCase(), desc);
+    }
+  }
+  return map;
+}
+
 function sortByConfiguredOrder<T extends { id: string }>(
   items: T[],
   rankedIds: readonly string[]
@@ -142,6 +155,8 @@ export function resolveGardenLeaveTiers(
     kickoffDate: GARDEN_LEAVE_KICKOFF.date,
     finaleDate: GARDEN_LEAVE_FINALE.date,
   });
+  const cityDescriptions = buildDescriptionMap(tierConfig.cities.items);
+  const countryDescriptions = buildDescriptionMap(tierConfig.countries.items);
 
   // 1. Aggregate unique destination cities in chronological order of first arrival
   const cityMap = new Map<string, CityAggregate>();
@@ -212,7 +227,7 @@ export function resolveGardenLeaveTiers(
         flag: agg.flag,
         image: agg.coverPhoto,
         details:
-          tierConfig.cities.notes[agg.cityId] ??
+          cityDescriptions.get(agg.cityId.trim().toLowerCase()) ??
           `${agg.countryKey} (${dateRange}).`,
         createdAt: Date.parse(`${agg.firstStart}T00:00:00Z`) || 0,
       });
@@ -230,7 +245,10 @@ export function resolveGardenLeaveTiers(
     }
   }
 
-  const orderedCities = sortByConfiguredOrder(visitedCityItems, tierConfig.cities.rankedIds);
+  const orderedCities = sortByConfiguredOrder(
+    visitedCityItems,
+    tierConfig.cities.items.map((e) => e.id)
+  );
 
   // 2. Aggregate Countries from all trip cities (visited vs upcoming)
   interface CountryAggregate {
@@ -310,7 +328,7 @@ export function resolveGardenLeaveTiers(
         flag: cAgg.flag,
         image: cAgg.coverPhoto,
         details:
-          tierConfig.countries.notes[cAgg.countryKey] ??
+          countryDescriptions.get(cAgg.countryKey.trim().toLowerCase()) ??
           `${cityNames.join(', ')}${upcomingNote}`,
         createdAt: Date.parse(`${cAgg.firstStart}T00:00:00Z`) || 0,
       });
@@ -330,7 +348,7 @@ export function resolveGardenLeaveTiers(
 
   const orderedCountries = sortByConfiguredOrder(
     visitedCountryItems,
-    tierConfig.countries.rankedIds
+    tierConfig.countries.items.map((e) => e.id)
   );
 
   // 3. Experiences from declarative git config

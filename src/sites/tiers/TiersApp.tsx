@@ -269,14 +269,17 @@ export const TiersApp: React.FC = () => {
 
   const handleCopyRankedIds = async () => {
     setIsExportMenuOpen(false);
-    const ids = computed.assignments.map((a) => a.item.sourceId || a.item.title);
-    const snippet = JSON.stringify(ids, null, 2);
+    const entries = computed.assignments.map((a) => ({
+      id: a.item.sourceId || a.item.title,
+      ...(a.item.details ? { description: a.item.details } : {}),
+    }));
+    const snippet = JSON.stringify(entries, null, 2);
     try {
       await navigator.clipboard.writeText(snippet);
-      showToast('Copied ranked IDs array for tierlist.config.ts');
+      showToast('Copied ranked items for tierlist.config.ts');
     } catch {
-      triggerTextDownload(snippet, 'ranked-ids.json', 'application/json;charset=utf-8');
-      showToast('Downloaded ranked IDs JSON');
+      triggerTextDownload(snippet, 'ranked-items.json', 'application/json;charset=utf-8');
+      showToast('Downloaded ranked items JSON');
     }
   };
 
@@ -387,7 +390,7 @@ export const TiersApp: React.FC = () => {
                     className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-300 hover:bg-slate-800 transition"
                   >
                     <Check className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                    <span>Copy Ranked IDs Array</span>
+                    <span>Copy Ranked Items (Config)</span>
                   </button>
                 </div>
               )}

@@ -2,6 +2,11 @@ import { TierConfig } from '../../tiers/core/types';
 
 export type GardenLeaveTierCategory = 'cities' | 'countries' | 'experiences';
 
+export interface GardenLeaveRankedEntry {
+  id: string;
+  description?: string;
+}
+
 export interface GardenLeaveExperienceConfig {
   id: string;
   title: string;
@@ -22,23 +27,21 @@ export interface GardenLeaveTierListConfig {
   cities: {
     tierConfig: TierConfig;
     /**
-     * Canonical #1..#N ordering of city IDs from ITINERARY_STOPS.
-     * Seeded in chronological draft order — reorder here or export JSON from /tiers/ to update.
+     * Canonical #1..#N ordering of city entries from ITINERARY_STOPS, pairing each city ID
+     * with an optional personal description shown in Ranked List view and card popovers.
      * Any newly visited stops not listed here are automatically appended chronologically;
      * stops with startDate > today automatically park in the Upcoming Bench.
      */
-    rankedIds: string[];
-    /** Optional personal notes shown in Live List view and card detail popovers */
-    notes: Record<string, string>;
+    items: GardenLeaveRankedEntry[];
   };
   countries: {
     tierConfig: TierConfig;
     /**
-     * Canonical #1..#N ordering of country names (matching cityGeocoder.ts country labels,
-     * with 'Hong Kong (SAR)' when separateHongKongSar is true).
+     * Canonical #1..#N ordering of country entries (matching cityGeocoder.ts country labels,
+     * with 'Hong Kong (SAR)' when separateHongKongSar is true), pairing each country ID
+     * with an optional personal description.
      */
-    rankedIds: string[];
-    notes: Record<string, string>;
+    items: GardenLeaveRankedEntry[];
   };
   experiences: {
     tierConfig: TierConfig;
@@ -60,65 +63,73 @@ export const GARDEN_LEAVE_TIERLIST_CONFIG: GardenLeaveTierListConfig = {
       spreadZ: 2.0,
       pyramidRatio: 1.75,
     },
-    // Chronological draft seed — replace with your personal #1..#N order anytime
-    rankedIds: [
-      'SF',
-      'Stockholm',
-      'Copenhagen',
-      'Zurich',
-      'Grindelwald',
-      'Vienna',
-      'Budapest',
-      'Prague',
-      'Berlin',
-      'Leipzig',
-      'Nuremberg',
-      'Munich',
-      'Cairo',
-      'Luxor',
-      'Dubai',
-      'Singapore',
-      'Chengdu',
-      'Jiuzhaigou',
-      'Emeishan',
-      'Chongqing',
-      'Wulong',
-      'Zhangjiajie',
-      'Fenghuang',
-      'Changsha',
-      'Hangzhou',
-      'Sanya',
-      'Haikou',
-      'Guangzhou',
-      'HK',
-      'Chaozhou',
-      'Shanghai',
-      'Nanjing',
-      'Seoul',
-      'Busan',
-      'Fukuoka',
-      'Hiroshima',
-      'Kyoto',
-      'Onomichi',
-      'Setoda',
-      'Omishima',
-      'Imabari',
-      'Matsuyama',
-      'Tokyo',
-      'Niseko',
-      'Sapporo',
-      'LA',
-      'Vail',
-      'Vancouver',
-      'Whistler',
+    // Chronological draft seed — reorder or edit descriptions directly here, or paste from /tiers/
+    items: [
+      { id: 'SF' },
+      { id: 'Stockholm' },
+      { id: 'Copenhagen' },
+      { id: 'Zurich' },
+      {
+        id: 'Grindelwald',
+        description: 'Alpine ridge hikes under the Eiger North Face.',
+      },
+      { id: 'Vienna' },
+      { id: 'Budapest' },
+      { id: 'Prague' },
+      { id: 'Berlin' },
+      { id: 'Leipzig' },
+      { id: 'Nuremberg' },
+      { id: 'Munich' },
+      { id: 'Singapore' },
+      { id: 'Chengdu' },
+      {
+        id: 'Jiuzhaigou',
+        description: 'Turquoise glacial pools framed by autumn foliage.',
+      },
+      { id: 'Emeishan' },
+      { id: 'Chongqing' },
+      { id: 'Wulong' },
+      { id: 'Zhangjiajie' },
+      { id: 'Fenghuang' },
+      { id: 'Changsha' },
+      { id: 'Hangzhou' },
+      { id: 'Sanya' },
+      { id: 'Haikou' },
+      { id: 'Guangzhou' },
+      { id: 'HK' },
+      { id: 'Chaozhou' },
+      { id: 'Shanghai' },
+      { id: 'Nanjing' },
+      { id: 'Seoul' },
+      { id: 'Busan' },
+      { id: 'Fukuoka' },
+      { id: 'Hiroshima' },
+      {
+        id: 'Kyoto',
+        description: 'Late-autumn temples, backstreets, and evening walks.',
+      },
+      { id: 'Onomichi' },
+      {
+        id: 'Setoda',
+        description: 'Island-hopping cycling leg along the Shimanami Kaido.',
+      },
+      { id: 'Omishima' },
+      { id: 'Imabari' },
+      { id: 'Matsuyama' },
+      {
+        id: 'Tokyo',
+        description: 'Two-part hub spanning neighborhoods, food, and transit.',
+      },
+      { id: 'Niseko' },
+      { id: 'Sapporo' },
+      { id: 'LA' },
+      { id: 'Vail' },
+      { id: 'Vancouver' },
+      { id: 'Whistler' },
+      { id: 'Cairo' },
+      { id: 'Luxor' },
+      { id: 'Dubai' },
     ],
-    notes: {
-      Grindelwald: 'Alpine ridge hikes under the Eiger North Face.',
-      Jiuzhaigou: 'Turquoise glacial pools framed by autumn foliage.',
-      Setoda: 'Island-hopping cycling leg along the Shimanami Kaido.',
-      Kyoto: 'Late-autumn temples, backstreets, and evening walks.',
-      Tokyo: 'Two-part hub spanning neighborhoods, food, and transit.',
-    },
   },
   countries: {
     tierConfig: {
@@ -127,30 +138,34 @@ export const GARDEN_LEAVE_TIERLIST_CONFIG: GardenLeaveTierListConfig = {
       spreadZ: 2.0,
       pyramidRatio: 1.75,
     },
-    // Chronological draft seed — replace with your personal #1..#N order anytime
-    rankedIds: [
-      'USA',
-      'Sweden',
-      'Denmark',
-      'Switzerland',
-      'Austria',
-      'Hungary',
-      'Czechia',
-      'Germany',
-      'Egypt',
-      'UAE',
-      'Singapore',
-      'China',
-      'Hong Kong (SAR)',
-      'South Korea',
-      'Japan',
-      'Canada',
+    // Chronological draft seed — reorder or edit descriptions directly here, or paste from /tiers/
+    items: [
+      { id: 'USA' },
+      { id: 'Sweden' },
+      { id: 'Denmark' },
+      {
+        id: 'Switzerland',
+        description: 'Zurich stopover + five nights in the Bernese Oberland.',
+      },
+      { id: 'Austria' },
+      { id: 'Hungary' },
+      { id: 'Czechia' },
+      { id: 'Germany' },
+      { id: 'Egypt' },
+      { id: 'UAE' },
+      { id: 'Singapore' },
+      {
+        id: 'China',
+        description: 'Deep cross-country loop from Sichuan & Hunan to Hainan, Chaozhou, and Shanghai.',
+      },
+      { id: 'Hong Kong (SAR)' },
+      { id: 'South Korea' },
+      {
+        id: 'Japan',
+        description: 'Full month from Kyushu and the Shimanami Kaido up to Hokkaido.',
+      },
+      { id: 'Canada' },
     ],
-    notes: {
-      Switzerland: 'Zurich stopover + five nights in the Bernese Oberland.',
-      China: 'Deep cross-country loop from Sichuan & Hunan to Hainan, Chaozhou, and Shanghai.',
-      Japan: 'Full month from Kyushu and the Shimanami Kaido up to Hokkaido.',
-    },
   },
   experiences: {
     tierConfig: {
