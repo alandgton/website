@@ -8,13 +8,11 @@ import {
 
 export class TierListApiError extends Error {
   readonly status: number;
-  readonly currentVersion?: number;
 
-  constructor(message: string, status: number, currentVersion?: number) {
+  constructor(message: string, status: number) {
     super(message);
     this.name = 'TierListApiError';
     this.status = status;
-    this.currentVersion = currentVersion;
   }
 }
 
@@ -35,9 +33,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
       (res.status === 404
         ? 'Tier list API endpoint not found. In local dev, run `npm run dev:pages` to enable Cloudflare Pages Functions + D1.'
         : `Request failed (HTTP ${res.status}).`);
-    const currentVersion =
-      data && typeof data.currentVersion === 'number' ? data.currentVersion : undefined;
-    throw new TierListApiError(message, res.status, currentVersion);
+    throw new TierListApiError(message, res.status);
   }
 
   if (!data) {
@@ -53,6 +49,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 export async function fetchTierLists(): Promise<TierListApiResponse> {
   const res = await fetch('/api/tierlist', {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });
@@ -95,6 +92,7 @@ export async function fetchCategoryRevisions(
 ): Promise<TierListRevision[]> {
   const res = await fetch(`/api/tierlist/revisions?category=${encodeURIComponent(category)}`, {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   });

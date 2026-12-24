@@ -144,10 +144,40 @@ function configsEqual(a: TierConfig, b: TierConfig): boolean {
   );
 }
 
+function itemsEqual(a: RankedItem[], b: RankedItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.title !== y.title ||
+      (x.details ?? '') !== (y.details ?? '') ||
+      (x.image ?? '') !== (y.image ?? '') ||
+      (x.date ?? '') !== (y.date ?? '') ||
+      (x.city ?? '') !== (y.city ?? '') ||
+      (x.country ?? '') !== (y.country ?? '') ||
+      (x.flag ?? '') !== (y.flag ?? '') ||
+      (x.tag ?? '') !== (y.tag ?? '') ||
+      (x.subtitle ?? '') !== (y.subtitle ?? '')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function categoriesEqual(a: TierListCategoryData, b: TierListCategoryData): boolean {
   if (!configsEqual(a.tierConfig, b.tierConfig)) return false;
-  if (a.items.length !== b.items.length) return false;
-  return JSON.stringify(a.items) === JSON.stringify(b.items);
+  return itemsEqual(a.items, b.items);
+}
+
+function cloneTierConfig(cfg: TierConfig): TierConfig {
+  return {
+    ...cfg,
+    distribution: normalizeDistributionId(cfg.distribution),
+    ...(cfg.customLabels ? { customLabels: [...cfg.customLabels] } : {}),
+  };
 }
 
 function readInitialCategory(): TierListCategory {
@@ -191,7 +221,10 @@ export const TierListPage: React.FC = () => {
   // Save & Revision History state
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
   const [isRevisionsOpen, setIsRevisionsOpen] = useState<boolean>(false);
   const [revisions, setRevisions] = useState<TierListRevision[]>([]);
   const [isLoadingRevisions, setIsLoadingRevisions] = useState<boolean>(false);
@@ -208,16 +241,28 @@ export const TierListPage: React.FC = () => {
 
   const toastTimerRef = useRef<number | null>(null);
   const mobileEditMenuRef = useRef<HTMLDivElement>(null);
+  const revisionsReqSeqRef = useRef<number>(0);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 3600);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToast({ message, action });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, action ? 5000 : 3600);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const loadFromD1 = useCallback(async () => {
@@ -254,9 +299,7 @@ export const TierListPage: React.FC = () => {
     };
   }, [draftStore, savedStore]);
 
-  const anyDirty =
-    isEditMode &&
-    TIERLIST_CATEGORIES.some((cat) => dirtyByCategory[cat]);
+  const anyDirty = TIERLIST_CATEGORIES.some((cat) => dirtyByCategory[cat]);
 
   useEffect(() => {
     if (!anyDirty) return;
@@ -309,8 +352,24 @@ export const TierListPage: React.FC = () => {
   const inspectedEntry = inspectedIndex >= 0 ? computed.assignments[inspectedIndex] : null;
 
   useEffect(() => {
-    if (!inspectedItemId) return;
+    if (inspectedItemId && !inspectedEntry) {
+      setInspectedItemId(null);
+    }
+  }, [inspectedEntry, inspectedItemId]);
+
+  useEffect(() => {
+    if (!inspectedItemId || isItemModalOpen || isUnlockOpen || isRevisionsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (e.key === 'Escape') {
         setInspectedItemId(null);
       } else if (e.key === 'ArrowLeft' && inspectedIndex > 0) {
@@ -327,7 +386,14 @@ export const TierListPage: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [computed.assignments, inspectedIndex, inspectedItemId]);
+  }, [
+    computed.assignments,
+    inspectedIndex,
+    inspectedItemId,
+    isItemModalOpen,
+    isRevisionsOpen,
+    isUnlockOpen,
+  ]);
 
   const activeCategoryLabel =
     CATEGORY_TABS.find((t) => t.id === activeCategory)?.label ?? activeCategory;
@@ -369,17 +435,21 @@ export const TierListPage: React.FC = () => {
   const handleResetPreviewCurve = () => {
     setPreviewConfigs((prev) => ({
       ...prev,
-      [activeCategory]: { ...activeSaved.tierConfig },
+      [activeCategory]: cloneTierConfig(activeSaved.tierConfig),
     }));
   };
 
   const handleOpenEditTrigger = () => {
+    setIsMobileEditMenuOpen(false);
     if (isEditMode) {
       setIsEditMode(false);
       return;
     }
     if (isAuthenticated) {
-      setDraftStore(cloneStore(savedStore));
+      // Preserve any unsaved drafts when toggling Edit Mode back on
+      if (!TIERLIST_CATEGORIES.some((cat) => dirtyByCategory[cat])) {
+        setDraftStore(cloneStore(savedStore));
+      }
       setIsEditMode(true);
       setViewMode('list');
       return;
@@ -395,15 +465,23 @@ export const TierListPage: React.FC = () => {
       await unlockEditMode(passphrase);
       setIsAuthenticated(true);
       setIsUnlockOpen(false);
-      // Re-fetch uncached latest state right after unlocking
+      // Re-fetch uncached latest state right after unlocking while preserving any dirty local drafts
       const latest = await fetchTierLists();
       const nextSaved = cloneStore(latest.categories);
       setSavedStore(nextSaved);
-      setDraftStore(cloneStore(latest.categories));
+      setDraftStore((prevDraft) => ({
+        cities: dirtyByCategory.cities ? prevDraft.cities : cloneCategoryData(nextSaved.cities),
+        countries: dirtyByCategory.countries
+          ? prevDraft.countries
+          : cloneCategoryData(nextSaved.countries),
+        experiences: dirtyByCategory.experiences
+          ? prevDraft.experiences
+          : cloneCategoryData(nextSaved.experiences),
+      }));
       setPreviewConfigs({
-        cities: { ...nextSaved.cities.tierConfig },
-        countries: { ...nextSaved.countries.tierConfig },
-        experiences: { ...nextSaved.experiences.tierConfig },
+        cities: cloneTierConfig(nextSaved.cities.tierConfig),
+        countries: cloneTierConfig(nextSaved.countries.tierConfig),
+        experiences: cloneTierConfig(nextSaved.experiences.tierConfig),
       });
       setIsEditMode(true);
       setViewMode('list');
@@ -416,6 +494,7 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleLock = async () => {
+    setIsMobileEditMenuOpen(false);
     try {
       await lockEditMode();
     } catch {
@@ -437,26 +516,27 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleSaveItemForm = (values: TierListItemFormValues) => {
+    const buildItemFields = (id: string, createdAt: number): RankedItem => ({
+      id,
+      title: values.title,
+      createdAt,
+      ...(values.details ? { details: values.details } : {}),
+      ...(values.flag ? { flag: values.flag } : {}),
+      ...(values.tag ? { tag: values.tag, subtitle: values.tag } : {}),
+      ...(values.city ? { city: values.city } : {}),
+      ...(values.country ? { country: values.country } : {}),
+      ...(values.date ? { date: values.date } : {}),
+      ...(values.image ? { image: values.image } : {}),
+    });
+
     if (editingItem) {
+      const updated = buildItemFields(editingItem.id, editingItem.createdAt);
       setDraftStore((prev) => ({
         ...prev,
         [activeCategory]: {
           ...prev[activeCategory],
           items: prev[activeCategory].items.map((item) =>
-            item.id === editingItem.id
-              ? {
-                  ...item,
-                  title: values.title,
-                  details: values.details,
-                  flag: values.flag,
-                  tag: values.tag,
-                  subtitle: values.tag || values.city || values.country || undefined,
-                  city: values.city,
-                  country: values.country,
-                  date: values.date,
-                  image: values.image,
-                }
-              : item
+            item.id === editingItem.id ? updated : item
           ),
         },
       }));
@@ -467,19 +547,7 @@ export const TierListPage: React.FC = () => {
       return;
     }
 
-    const newItem: RankedItem = {
-      id: generateItemId(),
-      title: values.title,
-      createdAt: Date.now(),
-      ...(values.details ? { details: values.details } : {}),
-      ...(values.flag ? { flag: values.flag } : {}),
-      ...(values.tag ? { tag: values.tag, subtitle: values.tag } : {}),
-      ...(values.city ? { city: values.city } : {}),
-      ...(values.country ? { country: values.country } : {}),
-      ...(values.date ? { date: values.date } : {}),
-      ...(values.image ? { image: values.image } : {}),
-    };
-
+    const newItem = buildItemFields(generateItemId(), Date.now());
     const insertIdx = getMiddleInsertIndex(activeDraft.items.length);
     setDraftStore((prev) => {
       const current = prev[activeCategory].items;
@@ -530,16 +598,49 @@ export const TierListPage: React.FC = () => {
 
   const handleDeleteItem = useCallback(
     (itemId: string) => {
-      setDraftStore((prev) => ({
-        ...prev,
-        [activeCategory]: {
-          ...prev[activeCategory],
-          items: prev[activeCategory].items.filter((item) => item.id !== itemId),
-        },
-      }));
+      const targetCategory = activeCategory;
+      let removed: RankedItem | null = null;
+      let removedIdx = -1;
+      setDraftStore((prev) => {
+        const list = prev[targetCategory].items;
+        const idx = list.findIndex((item) => item.id === itemId);
+        if (idx === -1) return prev;
+        removed = list[idx];
+        removedIdx = idx;
+        return {
+          ...prev,
+          [targetCategory]: {
+            ...prev[targetCategory],
+            items: list.filter((item) => item.id !== itemId),
+          },
+        };
+      });
       setHighlightItemId(null);
+      if (removed && removedIdx >= 0) {
+        const snapshot = removed as RankedItem;
+        const restoreIdx = removedIdx;
+        showToast(`Removed "${snapshot.title}" (unsaved)`, {
+          label: 'Undo',
+          onClick: () => {
+            setDraftStore((prev) => {
+              const list = prev[targetCategory].items;
+              if (list.some((i) => i.id === snapshot.id)) return prev;
+              const next = [...list];
+              next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
+              return {
+                ...prev,
+                [targetCategory]: {
+                  ...prev[targetCategory],
+                  items: next,
+                },
+              };
+            });
+            setToast(null);
+          },
+        });
+      }
     },
-    [activeCategory]
+    [activeCategory, showToast]
   );
 
   const handleDiscardCategory = () => {
@@ -554,34 +655,50 @@ export const TierListPage: React.FC = () => {
 
   const handlePersistCategory = async () => {
     if (isSaving || !isActiveDirty) return;
+    const targetCategory = activeCategory;
+    const targetLabel = activeCategoryLabel;
+    const sentDraft = cloneCategoryData(draftStore[targetCategory]);
+    const expectedVersion = savedStore[targetCategory].version;
+
     setIsSaving(true);
     setSaveError(null);
     try {
       const res = await saveTierListCategory({
-        category: activeCategory,
-        expectedVersion: savedStore[activeCategory].version,
-        tierConfig: activeDraft.tierConfig,
-        items: activeDraft.items,
+        category: targetCategory,
+        expectedVersion,
+        tierConfig: sentDraft.tierConfig,
+        items: sentDraft.items,
       });
 
       const committed: TierListCategoryData = {
-        category: activeCategory,
-        tierConfig: {
-          ...activeDraft.tierConfig,
-          ...(activeDraft.tierConfig.customLabels
-            ? { customLabels: [...activeDraft.tierConfig.customLabels] }
-            : {}),
-        },
-        items: activeDraft.items.map((item) => ({ ...item })),
+        category: targetCategory,
+        tierConfig: cloneTierConfig(res.tierConfig ?? sentDraft.tierConfig),
+        items: (res.items ?? sentDraft.items).map((item) => ({ ...item })),
         version: res.version,
         updatedAt: res.updatedAt,
       };
 
-      setSavedStore((prev) => ({ ...prev, [activeCategory]: committed }));
-      setDraftStore((prev) => ({ ...prev, [activeCategory]: cloneCategoryData(committed) }));
-      setPreviewConfigs((prev) => ({ ...prev, [activeCategory]: { ...committed.tierConfig } }));
+      setSavedStore((prev) => ({ ...prev, [targetCategory]: committed }));
+      setDraftStore((prev) => {
+        // Only overwrite the draft if it wasn't edited further while the PUT was in flight
+        if (categoriesEqual(prev[targetCategory], sentDraft)) {
+          return { ...prev, [targetCategory]: cloneCategoryData(committed) };
+        }
+        return {
+          ...prev,
+          [targetCategory]: {
+            ...prev[targetCategory],
+            version: committed.version,
+            updatedAt: committed.updatedAt,
+          },
+        };
+      });
+      setPreviewConfigs((prev) => ({
+        ...prev,
+        [targetCategory]: cloneTierConfig(committed.tierConfig),
+      }));
       setHighlightItemId(null);
-      showToast(`Saved ${activeCategoryLabel} to D1 (v${res.version})`);
+      showToast(`Saved ${targetLabel} to D1 (v${res.version})`);
     } catch (err) {
       if (err instanceof TierListApiError && err.status === 401) {
         setIsAuthenticated(false);
@@ -596,28 +713,33 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleOpenRevisions = async () => {
+    const reqCategory = activeCategory;
+    const seq = ++revisionsReqSeqRef.current;
     setIsRevisionsOpen(true);
     setIsLoadingRevisions(true);
     setRevisionsError(null);
+    setRevisions([]);
     try {
-      const list = await fetchCategoryRevisions(activeCategory);
+      const list = await fetchCategoryRevisions(reqCategory);
+      if (seq !== revisionsReqSeqRef.current) return;
       setRevisions(list);
     } catch (err) {
+      if (seq !== revisionsReqSeqRef.current) return;
       setRevisionsError(err instanceof Error ? err.message : 'Failed to load history.');
     } finally {
-      setIsLoadingRevisions(false);
+      if (seq === revisionsReqSeqRef.current) {
+        setIsLoadingRevisions(false);
+      }
     }
   };
 
   const handleRestoreRevision = (rev: TierListRevision) => {
+    const targetCategory = rev.category;
     setDraftStore((prev) => ({
       ...prev,
-      [activeCategory]: {
-        ...prev[activeCategory],
-        tierConfig: {
-          ...rev.tierConfig,
-          distribution: normalizeDistributionId(rev.tierConfig.distribution),
-        },
+      [targetCategory]: {
+        ...prev[targetCategory],
+        tierConfig: cloneTierConfig(rev.tierConfig),
         items: rev.items.map((item) => ({ ...item })),
       },
     }));
@@ -711,20 +833,31 @@ export const TierListPage: React.FC = () => {
         } space-y-3 sm:space-y-4 flex-1`}
       >
         {/* Toast Banner */}
-        {toastMessage && (
+        {toast && (
           <div
             role="status"
             data-testid="status-toast"
             className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-200 font-medium flex items-center justify-between gap-2"
           >
-            <span>{toastMessage}</span>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              className="text-sky-300 hover:text-white text-xs"
-            >
-              Dismiss
-            </button>
+            <span>{toast.message}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={toast.action.onClick}
+                  className="rounded-md border border-sky-400/45 bg-sky-500/20 px-2 py-0.5 text-xs font-semibold text-sky-100 hover:bg-sky-500/30 transition"
+                >
+                  {toast.action.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="text-sky-300 hover:text-white text-xs"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
@@ -1172,8 +1305,8 @@ export const TierListPage: React.FC = () => {
         ) : (
           <div data-testid="showcase-ranked-list" className="space-y-1.5">
             {computed.assignments.map((entry, idx) => {
-              const prevTier = idx > 0 ? computed.assignments[idx - 1].tierLabel : null;
-              const showDivider = entry.tierLabel !== prevTier;
+              const prevTierIndex = idx > 0 ? computed.assignments[idx - 1].tierIndex : -1;
+              const showDivider = entry.tierIndex !== prevTierIndex;
               const { item } = entry;
               const metaParts = [
                 item.city && item.city !== item.title ? item.city : null,
@@ -1388,11 +1521,9 @@ export const TierListPage: React.FC = () => {
         }}
         onSave={handleSaveItemForm}
         onDelete={(itemId) => {
-          const title = editingItem?.title ?? 'item';
           handleDeleteItem(itemId);
           setIsItemModalOpen(false);
           setEditingItem(null);
-          showToast(`Removed "${title}" (unsaved)`);
         }}
       />
 

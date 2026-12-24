@@ -107,12 +107,15 @@ export const DistributionControls: React.FC<DistributionControlsProps> = ({
             <select
               aria-label="Number of tiers"
               value={config.tierCount}
-              onChange={(e) =>
+              onChange={(e) => {
+                const nextCount = Number(e.target.value);
+                const nextCustomLabels = config.customLabels?.slice(0, nextCount);
                 onChange({
                   ...config,
-                  tierCount: Number(e.target.value),
-                })
-              }
+                  tierCount: nextCount,
+                  ...(nextCustomLabels ? { customLabels: nextCustomLabels } : {}),
+                });
+              }}
               className="rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-base sm:text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
             >
               {Array.from(

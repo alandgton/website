@@ -12,10 +12,7 @@ interface LiveRankedListProps {
 
 interface ActiveDragState {
   itemId: string;
-  currentIndex: number;
-  pointerY: number;
   title: string;
-  tierLabel: string;
 }
 
 const EDGE_SCROLL_ZONE_PX = 84;
@@ -33,10 +30,13 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
 
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dragIndexRef = useRef<number | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
   const pointerYRef = useRef<number>(0);
   const autoScrollRafRef = useRef<number | null>(null);
   const assignmentsRef = useRef(assignments);
   assignmentsRef.current = assignments;
+
+  const isDragging = dragState !== null;
 
   const setRowRef = useCallback((id: string, el: HTMLDivElement | null) => {
     if (el) {
@@ -63,30 +63,42 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
       const list = assignmentsRef.current;
       let targetIdx = activeIdx;
 
-      for (let i = 0; i < list.length; i++) {
+      // Scan directionally from activeIdx to avoid downward off-by-one jumps
+      for (let i = activeIdx - 1; i >= 0; i--) {
         const el = rowRefs.current.get(list[i].item.id);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        if (clientY < midY) {
+        if (clientY < rect.top + rect.height / 2) {
           targetIdx = i;
+        } else {
           break;
         }
-        targetIdx = i;
+      }
+
+      if (targetIdx === activeIdx) {
+        for (let i = activeIdx + 1; i < list.length; i++) {
+          const el = rowRefs.current.get(list[i].item.id);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          if (clientY > rect.top + rect.height / 2) {
+            targetIdx = i;
+          } else {
+            break;
+          }
+        }
       }
 
       if (targetIdx !== activeIdx) {
         dragIndexRef.current = targetIdx;
         onMoveItem(activeIdx, targetIdx);
-        setDragState((prev) => (prev ? { ...prev, currentIndex: targetIdx } : null));
       }
     },
     [onMoveItem]
   );
 
-  // Smooth viewport edge auto-scroll during pointer drag
+  // Smooth viewport edge auto-scroll during pointer drag (keyed strictly to isDragging boolean)
   useEffect(() => {
-    if (!dragState) {
+    if (!isDragging) {
       if (autoScrollRafRef.current !== null) {
         window.cancelAnimationFrame(autoScrollRafRef.current);
         autoScrollRafRef.current = null;
@@ -121,21 +133,31 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
         autoScrollRafRef.current = null;
       }
     };
-  }, [dragState, evaluateReorderAtY]);
+  }, [isDragging, evaluateReorderAtY]);
 
-  const endDrag = useCallback(() => {
+  const endDrag = useCallback((pointerId?: number) => {
+    if (
+      pointerId !== undefined &&
+      dragPointerIdRef.current !== null &&
+      pointerId !== dragPointerIdRef.current
+    ) {
+      return;
+    }
     dragIndexRef.current = null;
+    dragPointerIdRef.current = null;
     setDragState(null);
   }, []);
 
   useEffect(() => {
-    if (!dragState) return;
+    if (!isDragging) return;
     const handlePointerMove = (e: PointerEvent) => {
+      if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) {
+        return;
+      }
       pointerYRef.current = e.clientY;
-      setDragState((prev) => (prev ? { ...prev, pointerY: e.clientY } : null));
       evaluateReorderAtY(e.clientY);
     };
-    const handlePointerUp = () => endDrag();
+    const handlePointerUp = (e: PointerEvent) => endDrag(e.pointerId);
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerUp);
@@ -145,47 +167,54 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [dragState, endDrag, evaluateReorderAtY]);
+  }, [isDragging, endDrag, evaluateReorderAtY]);
 
   const startHandleDrag = (
     e: React.PointerEvent<HTMLButtonElement>,
     entry: TierAssignment<RankedItem>
   ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (dragPointerIdRef.current !== null) return;
     e.preventDefault();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // Ignore synthetic pointer events without an active pointerId
     }
+    dragPointerIdRef.current = e.pointerId;
     dragIndexRef.current = entry.index;
     pointerYRef.current = e.clientY;
     setDragState({
       itemId: entry.item.id,
-      currentIndex: entry.index,
-      pointerY: e.clientY,
       title: entry.item.title,
-      tierLabel: entry.tierLabel,
     });
   };
+
+  // Derive live rank and tier label so the floating pill updates as items cross tiers
+  const activeDraggedEntry = dragState
+    ? assignments.find((a) => a.item.id === dragState.itemId) ?? null
+    : null;
 
   return (
     <div data-testid="live-ranked-list" className="space-y-1.5 relative">
       {assignments.map((entry, idx) => {
-        const { item, rank, index, tierLabel, style } = entry;
-        const prevTier = idx > 0 ? assignments[idx - 1].tierLabel : null;
-        const showTierDivider = tierLabel !== prevTier;
+        const { item, rank, index, tierIndex, tierLabel, style } = entry;
+        const prevTierIndex = idx > 0 ? assignments[idx - 1].tierIndex : -1;
+        const showTierDivider = tierIndex !== prevTierIndex;
         const isHighlighted = highlightItemId === item.id;
         const isDraggingThis = dragState?.itemId === item.id;
         const isExpanded = expandedIds.has(item.id);
 
-        const locationStr = [item.city, item.country].filter(Boolean).join(', ');
+        const locationStr = [item.city, item.country]
+          .filter((v, i, arr) => Boolean(v) && v !== item.title && arr.indexOf(v) === i)
+          .join(', ');
         const metaLine = [locationStr, item.date].filter(Boolean).join(' · ');
 
         return (
           <React.Fragment key={item.id}>
             {showTierDivider && (
               <div
-                data-testid={`list-tier-divider-${entry.tierIndex}`}
+                data-testid={`list-tier-divider-${tierIndex}`}
                 className="flex items-center gap-2.5 pt-2.5 pb-0.5 px-1 select-none"
               >
                 <span
@@ -276,6 +305,11 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
                   >
                     {item.title}
                   </span>
+                  {item.tag && (
+                    <span className="rounded-md border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[11px] font-mono text-slate-300 shrink-0">
+                      {item.tag}
+                    </span>
+                  )}
                   {isHighlighted && (
                     <span
                       data-testid="new-mid-pill"
@@ -352,13 +386,13 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
       })}
 
       {/* Floating Drag Indicator Pill (pinned cleanly to top so thumb never covers it) */}
-      {dragState && (
+      {dragState && activeDraggedEntry && (
         <div
           data-testid="drag-indicator-pill"
           className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-50 rounded-xl border border-sky-400/60 bg-slate-900/95 px-3.5 py-2 shadow-2xl backdrop-blur-md flex items-center gap-2 text-xs max-w-[calc(100vw-2rem)]"
         >
           <span className="font-mono font-bold text-sky-300">
-            #{dragState.currentIndex + 1} · {dragState.tierLabel}
+            #{activeDraggedEntry.rank} · {activeDraggedEntry.tierLabel}
           </span>
           <span className="text-slate-100 font-semibold truncate max-w-[200px]">
             {dragState.title}

@@ -81,14 +81,12 @@ function getContextualZoomForLeg(
   const span = Math.hypot(dLon, dLat);
 
   // Base zoom tiers:
-  // - < 0.35°: Micro-cluster hops (Shimanami Kaido island chain) -> steady microClusterZoom
+  // - < 0.35°: handled above by isMicroClusterLeg() -> steady microClusterZoom
   // - 0.35°..18°: Regional travel (intra-Europe, Egypt, Mainland China, Korea & Japan) -> 5.8x
   // - 18°..42°: Cross-regional medium-haul flights (e.g. Munich->Cairo, Singapore->Chengdu) -> 3.6x
   // - >= 42°: Long-haul / intercontinental flights (e.g. NYC->SF, NYC->Stockholm, Tokyo->LA) -> 2.6x
   let idealZoom: number;
-  if (span < 0.35) {
-    idealZoom = microClusterZoom;
-  } else if (span < 18) {
+  if (span < 18) {
     idealZoom = 5.8;
   } else if (span < 42) {
     idealZoom = 3.6;
@@ -163,14 +161,18 @@ export const App: React.FC = () => {
   const [granularity, setGranularity] = useState<MapGranularity>('subregion');
   const [showGraticule, setShowGraticule] = useState<boolean>(true);
 
-  // Selection & Surface State
+  // Selection & Surface State (parse URL query state once on mount)
+  const initialUrlStateRef = useRef<{ surface: GardenLeaveSurface; scheduleMode: ScheduleViewMode } | null>(null);
+  if (initialUrlStateRef.current === null) {
+    initialUrlStateRef.current = readUrlViewState();
+  }
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
   const [selectedLegId, setSelectedLegId] = useState<number | null>(null);
   const [activeSurface, setActiveSurface] = useState<GardenLeaveSurface>(
-    () => readUrlViewState().surface
+    initialUrlStateRef.current.surface
   );
   const [scheduleMode, setScheduleMode] = useState<ScheduleViewMode>(
-    () => readUrlViewState().scheduleMode
+    initialUrlStateRef.current.scheduleMode
   );
 
   // HUD overlay refs for dynamic unobstructed-viewport centering during Journey Playback
@@ -199,7 +201,6 @@ export const App: React.FC = () => {
     svgRef,
     cameraGroupRef,
     projection,
-    transform,
     zoomK,
     invScale,
     labelScaleBoost,
@@ -209,6 +210,11 @@ export const App: React.FC = () => {
     flyToCoordinates,
     flyToRegion,
   } = useMapCamera(MAP_RENDER_CONFIG);
+
+  const activeRegionIdRef = useRef<string | null>(activeRegionId);
+  useEffect(() => {
+    activeRegionIdRef.current = activeRegionId;
+  }, [activeRegionId]);
 
   // Map Topology Hook (self-hosted 50m world + 10m Japan for Shimanami Kaido, plus US/CA/CN Admin-1)
   const {
@@ -462,29 +468,43 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Reset active photo index whenever the timeline leg or selected city changes
-  useEffect(() => {
-    setActivePhotoIndex(0);
-  }, [currentTimelineIndex, selectedCityId]);
+  // Derive active photo hover pause flag so it automatically clears whenever playback/postcard is inactive
+  const activeTimelineLeg = isTimelineEnabled
+    ? ITINERARY_LEGS[currentTimelineIndex]
+    : null;
+  const postcardCityId = isTimelineEnabled
+    ? (activeTimelineLeg?.dest ?? null)
+    : selectedCityId;
+  const postcardPhotos = useMemo(
+    () => getPhotosForCity(postcardCityId, CITY_PHOTOS),
+    [postcardCityId]
+  );
+  const shouldMountPostcard =
+    Boolean(postcardCityId) &&
+    postcardPhotos.length > 0 &&
+    (!isTimelineEnabled || !isMobileViewport);
+  const effectivePostcardHovered =
+    isTimelineEnabled && !isMobileViewport && shouldMountPostcard && isPostcardHovered;
 
   // Auto-advance timer when timeline playback is active (shows the city's primary cover photo
   // without auto-cycling multiple photos; pauses while hovered/touched for manual browsing)
   useEffect(() => {
-    if (!isTimelineEnabled || !isPlayingTimeline || isPostcardHovered) return;
+    if (!isTimelineEnabled || !isPlayingTimeline || effectivePostcardHovered) return;
 
     const timer = window.setTimeout(() => {
       if (currentTimelineIndex + 1 >= ITINERARY_LEGS.length) {
         setIsPlayingTimeline(false);
       } else {
         setCurrentTimelineIndex(currentTimelineIndex + 1);
+        setActivePhotoIndex(0);
       }
     }, playbackSpeedMs);
 
     return () => window.clearTimeout(timer);
   }, [
     currentTimelineIndex,
+    effectivePostcardHovered,
     isPlayingTimeline,
-    isPostcardHovered,
     isTimelineEnabled,
     playbackSpeedMs,
   ]);
@@ -515,32 +535,39 @@ export const App: React.FC = () => {
   );
 
   const handleSelectCity = useCallback((cityId: string) => {
+    if (isTimelineEnabled) return;
     if (!cityId) {
       setSelectedCityId(null);
       setSelectedLegId(null);
+      setActivePhotoIndex(0);
       return;
     }
     setSelectedCityId(cityId);
     setSelectedLegId(null);
-  }, []);
+    setActivePhotoIndex(0);
+  }, [isTimelineEnabled]);
 
   const handleSelectLeg = useCallback((leg: ItineraryLegConfig) => {
+    if (isTimelineEnabled) return;
     setSelectedLegId(leg.id);
     setSelectedCityId(leg.dest);
-  }, []);
+    setActivePhotoIndex(0);
+  }, [isTimelineEnabled]);
 
   const handleClearSelection = useCallback(() => {
     setSelectedCityId(null);
     setSelectedLegId(null);
+    setActivePhotoIndex(0);
   }, []);
 
   const handleToggleTimelineEnabled = useCallback((enabled: boolean) => {
     setIsTimelineEnabled(enabled);
     setActivePhotoIndex(0);
+    setSelectedCityId(null);
+    setSelectedLegId(null);
     if (!enabled) {
       setIsPlayingTimeline(false);
       setIsPostcardHovered(false);
-      setSelectedLegId(null);
     }
   }, []);
 
@@ -555,10 +582,10 @@ export const App: React.FC = () => {
     setActivePhotoIndex(0);
     setSelectedCityId(null);
     setSelectedLegId(null);
-    if (activeRegionId !== 'world' && effectiveRegions.world) {
+    if (activeRegionIdRef.current !== 'world' && effectiveRegions.world) {
       flyToRegion(effectiveRegions.world, 0);
     }
-  }, [activeRegionId, effectiveRegions.world, flyToRegion]);
+  }, [effectiveRegions.world, flyToRegion]);
 
   const handleOpenMap = useCallback(() => {
     setActiveSurface('map');
@@ -608,28 +635,6 @@ export const App: React.FC = () => {
     scheduleFollowLeg(currentTimelineIndex);
   }, [currentTimelineIndex, isTimelineEnabled, scheduleFollowLeg]);
 
-  // Determine active city and photo gallery for the floating postcard HUD
-  const activeTimelineLeg = isTimelineEnabled
-    ? ITINERARY_LEGS[currentTimelineIndex]
-    : null;
-  const postcardCityId = isTimelineEnabled
-    ? (activeTimelineLeg?.dest ?? null)
-    : selectedCityId;
-  const postcardPhotos = useMemo(
-    () => getPhotosForCity(postcardCityId, CITY_PHOTOS),
-    [postcardCityId]
-  );
-  const shouldMountPostcard =
-    Boolean(postcardCityId) &&
-    postcardPhotos.length > 0 &&
-    (!isTimelineEnabled || !isMobileViewport);
-
-  // Ensure desktop postcard hover state never stays stuck when the postcard is hidden, unmounted, or on mobile
-  useEffect(() => {
-    if (!isTimelineEnabled || isMobileViewport || !postcardCityId || postcardPhotos.length === 0) {
-      setIsPostcardHovered(false);
-    }
-  }, [isMobileViewport, isTimelineEnabled, postcardCityId, postcardPhotos.length]);
   const postcardSubtitle = activeTimelineLeg
     ? `${activeTimelineLeg.startDate} → ${activeTimelineLeg.endDate}`
     : postcardCityId && cityStats[postcardCityId]
@@ -662,7 +667,6 @@ export const App: React.FC = () => {
           svgRef={svgRef}
           cameraGroupRef={cameraGroupRef}
           projection={projection}
-          transform={transform}
           zoomK={zoomK}
           invScale={invScale}
           labelScaleBoost={labelScaleBoost}
@@ -701,7 +705,7 @@ export const App: React.FC = () => {
             subtitle={postcardSubtitle}
             isTimelineEnabled={isTimelineEnabled}
             isPlayingTimeline={isPlayingTimeline}
-            isPausedByHover={isPostcardHovered}
+            isPausedByHover={effectivePostcardHovered}
             onHoverChange={setIsPostcardHovered}
             onDismiss={!isTimelineEnabled ? handleClearSelection : undefined}
           />
@@ -832,19 +836,23 @@ export const App: React.FC = () => {
               onTogglePlay={() => {
                 if (!isPlayingTimeline && currentTimelineIndex >= ITINERARY_LEGS.length - 1) {
                   setCurrentTimelineIndex(0);
+                  setActivePhotoIndex(0);
                 }
                 setIsPlayingTimeline((p) => !p);
               }}
               onPrev={() => {
                 setIsPlayingTimeline(false);
+                setActivePhotoIndex(0);
                 setCurrentTimelineIndex((i) => Math.max(0, i - 1));
               }}
               onNext={() => {
                 setIsPlayingTimeline(false);
+                setActivePhotoIndex(0);
                 setCurrentTimelineIndex((i) => Math.min(ITINERARY_LEGS.length - 1, i + 1));
               }}
               onScrub={(idx) => {
                 setIsPlayingTimeline(false);
+                setActivePhotoIndex(0);
                 setCurrentTimelineIndex(idx);
               }}
               onChangeSpeed={setPlaybackSpeedMs}

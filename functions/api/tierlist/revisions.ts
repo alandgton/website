@@ -70,7 +70,9 @@ export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env })
 
     return jsonResponse({ revisions }, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to load revisions.';
-    return jsonResponse({ error: message }, 500, { 'Cache-Control': 'no-store' });
+    console.error('[tierlist revisions GET] D1 error:', err);
+    return jsonResponse({ error: 'Failed to load revisions.' }, 500, {
+      'Cache-Control': 'no-store',
+    });
   }
 };

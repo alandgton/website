@@ -1,7 +1,7 @@
 import { DEFAULT_TIER_CONFIG, normalizeDistributionId } from '../core/tierDistributions';
 import { RankedItem, TierConfig } from '../core/types';
 
-export interface PersistedTierSession {
+interface PersistedTierSession {
   items: RankedItem[];
   config: TierConfig;
   viewMode: 'list' | 'board';
@@ -26,6 +26,7 @@ function openDb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -83,11 +84,12 @@ export async function saveTierSession(session: PersistedTierSession): Promise<vo
   const db = await openDb();
   if (db) {
     try {
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put(session, SESSION_KEY);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
       });
       db.close();
       return;

@@ -35,34 +35,36 @@ export function useMapTopology(
 
   // 1. Load self-hosted 50m world + 10m Japan countries topology once (zero runtime LOD swaps)
   useEffect(() => {
-    let cancelled = false;
     if (topologyCache.has(countriesTopoJsonUrl)) {
       setCountriesGeoJson(topologyCache.get(countriesTopoJsonUrl)!);
       setIsLoadingCountries(false);
+      setError(null);
       return;
     }
 
+    const controller = new AbortController();
+    setError(null);
     setIsLoadingCountries(true);
-    fetch(countriesTopoJsonUrl)
+    fetch(countriesTopoJsonUrl, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`Failed to fetch world topology (${res.status})`);
         return res.json();
       })
       .then((topology: TopoJSONTopology) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const decoded = decodeTopoJSON(topology, 'countries');
         topologyCache.set(countriesTopoJsonUrl, decoded);
         setCountriesGeoJson(decoded);
         setIsLoadingCountries(false);
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Failed to load world map topology');
         setIsLoadingCountries(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [countriesTopoJsonUrl]);
 
@@ -70,15 +72,16 @@ export function useMapTopology(
   useEffect(() => {
     if (!enableAdmin1) return;
 
-    let cancelled = false;
     if (topologyCache.has(admin1GeoJsonUrl)) {
       setAdmin1GeoJson(topologyCache.get(admin1GeoJsonUrl)!);
       setAdmin1Failed(false);
       return;
     }
 
+    const controller = new AbortController();
+    setAdmin1GeoJson(null);
     setAdmin1Failed(false);
-    fetch(admin1GeoJsonUrl)
+    fetch(admin1GeoJsonUrl, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) {
           throw new Error(`Failed to fetch Admin-1 boundaries (${res.status})`);
@@ -86,7 +89,7 @@ export function useMapTopology(
         return res.json();
       })
       .then((data: TopoJSONTopology | FeatureCollection<Geometry>) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const normalized =
           data && data.type === 'Topology'
             ? decodeTopoJSON(data, 'admin1')
@@ -94,13 +97,14 @@ export function useMapTopology(
         topologyCache.set(admin1GeoJsonUrl, normalized);
         setAdmin1GeoJson(normalized);
       })
-      .catch(() => {
-        if (cancelled) return;
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        console.warn('[useMapTopology] Admin-1 boundaries unavailable:', err);
         setAdmin1Failed(true);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [admin1GeoJsonUrl, enableAdmin1]);
 

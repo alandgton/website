@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
-  ChevronDown,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -48,7 +46,10 @@ export const TiersApp: React.FC = () => {
   const [isHydrated, setIsHydrated] = useState(false);
 
   const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
 
@@ -59,16 +60,31 @@ export const TiersApp: React.FC = () => {
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 3600);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToast({ message, action });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, action ? 5000 : 3600);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
   }, []);
 
   // Hydrate draft from IndexedDB / sessionStorage on mount
@@ -88,15 +104,27 @@ export const TiersApp: React.FC = () => {
     };
   }, []);
 
-  // Persist changes to IndexedDB for accidental mobile refresh safety
+  // Persist changes to IndexedDB (debounced to avoid churn during drag/slider ticks)
   useEffect(() => {
     if (!isHydrated) return;
-    saveTierSession({
-      items,
-      config,
-      viewMode,
-      updatedAt: Date.now(),
-    });
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      saveTierSession({
+        items,
+        config,
+        viewMode,
+        updatedAt: Date.now(),
+      });
+    }, 200);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
   }, [config, isHydrated, items, viewMode]);
 
   useEffect(() => {
@@ -124,7 +152,7 @@ export const TiersApp: React.FC = () => {
 
   const scrollToItemId = (id: string) => {
     window.requestAnimationFrame(() => {
-      const el = document.querySelector(`[data-item-id="${id}"]`);
+      const el = document.querySelector(`[data-item-id="${CSS.escape(id)}"]`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   };
@@ -223,12 +251,43 @@ export const TiersApp: React.FC = () => {
     setHighlightItemId(null);
   }, []);
 
-  const handleDeleteItem = useCallback((itemId: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== itemId));
-    setHighlightItemId(null);
-  }, []);
+  const handleDeleteItem = useCallback(
+    (itemId: string) => {
+      let removed: RankedItem | null = null;
+      let removedIdx = -1;
+      setItems((prev) => {
+        const idx = prev.findIndex((item) => item.id === itemId);
+        if (idx === -1) return prev;
+        removed = prev[idx];
+        removedIdx = idx;
+        return prev.filter((item) => item.id !== itemId);
+      });
+      setHighlightItemId(null);
+      if (removed && removedIdx >= 0) {
+        const snapshot = removed as RankedItem;
+        const restoreIdx = removedIdx;
+        showToast(`Removed "${snapshot.title}"`, {
+          label: 'Undo',
+          onClick: () => {
+            setItems((prev) => {
+              if (prev.some((i) => i.id === snapshot.id)) return prev;
+              const next = [...prev];
+              next.splice(Math.min(restoreIdx, next.length), 0, snapshot);
+              return next;
+            });
+            setToast(null);
+          },
+        });
+      }
+    },
+    [showToast]
+  );
 
   const handleResetSession = async () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     setItems([]);
     setConfig({ ...DEFAULT_TIER_CONFIG });
     setViewMode('list');
@@ -256,22 +315,6 @@ export const TiersApp: React.FC = () => {
     const content = exportAssignmentsToCsv(computed.assignments);
     triggerTextDownload(content, 'tierlist-session.csv', 'text/csv;charset=utf-8');
     showToast('Exported CSV session');
-  };
-
-  const handleCopyRankedIds = async () => {
-    setIsExportMenuOpen(false);
-    const entries = computed.assignments.map((a) => ({
-      id: a.item.sourceId || a.item.title,
-      ...(a.item.details ? { description: a.item.details } : {}),
-    }));
-    const snippet = JSON.stringify(entries, null, 2);
-    try {
-      await navigator.clipboard.writeText(snippet);
-      showToast('Copied ranked items JSON');
-    } catch {
-      triggerTextDownload(snippet, 'ranked-items.json', 'application/json;charset=utf-8');
-      showToast('Downloaded ranked items JSON');
-    }
   };
 
   const handleExportPng = async () => {
@@ -345,7 +388,6 @@ export const TiersApp: React.FC = () => {
               >
                 <Download className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                 <span>Export</span>
-                <ChevronDown className="h-3 w-3 text-slate-400" aria-hidden="true" />
               </button>
 
               {isExportMenuOpen && (
@@ -374,15 +416,6 @@ export const TiersApp: React.FC = () => {
                     <ImageIcon className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
                     <span>Export Tier Board PNG (2×)</span>
                   </button>
-                  <div className="my-1 h-px bg-slate-800" />
-                  <button
-                    type="button"
-                    onClick={handleCopyRankedIds}
-                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-slate-300 hover:bg-slate-800 transition"
-                  >
-                    <Check className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                    <span>Copy Ranked Items (JSON)</span>
-                  </button>
                 </div>
               )}
             </div>
@@ -405,20 +438,31 @@ export const TiersApp: React.FC = () => {
       {/* Main Workspace */}
       <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-4 pb-16 space-y-4 flex-1">
         {/* Status Toast Banner */}
-        {toastMessage && (
+        {toast && (
           <div
             role="status"
             data-testid="status-toast"
             className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-200 font-medium flex items-center justify-between gap-2"
           >
-            <span>{toastMessage}</span>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              className="text-sky-300 hover:text-white text-xs"
-            >
-              Dismiss
-            </button>
+            <span>{toast.message}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={toast.action.onClick}
+                  className="rounded-md border border-sky-400/45 bg-sky-500/20 px-2 py-0.5 text-xs font-semibold text-sky-100 hover:bg-sky-500/30 transition"
+                >
+                  {toast.action.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="text-sky-300 hover:text-white text-xs"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
@@ -562,11 +606,9 @@ export const TiersApp: React.FC = () => {
         }}
         onSave={handleSaveItem}
         onDelete={(itemId) => {
-          const title = editingItem?.title ?? 'item';
           handleDeleteItem(itemId);
           setIsItemModalOpen(false);
           setEditingItem(null);
-          showToast(`Removed "${title}"`);
         }}
       />
 

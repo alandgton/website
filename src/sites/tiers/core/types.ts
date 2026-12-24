@@ -13,8 +13,6 @@ export interface RankedItem {
   flag?: string;
   tag?: string;
   subtitle?: string;
-  nights?: number;
-  sourceId?: string;
 }
 
 export interface TierConfig {
@@ -29,11 +27,8 @@ export interface TierConfig {
 }
 
 export interface TierStyleToken {
-  labelKey: string;
   railBg: string;
   railText: string;
-  badgeBg: string;
-  badgeText: string;
   borderAccent: string;
   hex: string;
   hexText: string;
@@ -59,14 +54,11 @@ export interface TierBucket<T extends RankedItem = RankedItem> {
   defaultLabel: string;
   style: TierStyleToken;
   count: number;
-  percentage: number;
   items: TierAssignment<T>[];
 }
 
 export interface TierComputationResult<T extends RankedItem = RankedItem> {
   buckets: TierBucket<T>[];
   assignments: TierAssignment<T>[];
-  labels: string[];
-  counts: number[];
   total: number;
 }

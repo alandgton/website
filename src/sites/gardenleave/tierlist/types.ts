@@ -54,6 +54,8 @@ export interface SaveTierListResponse {
   category: TierListCategory;
   version: number;
   updatedAt: string;
+  tierConfig: TierConfig;
+  items: RankedItem[];
 }
 
 export interface TierListRevision {

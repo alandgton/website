@@ -1,45 +1,41 @@
-import type {
-  TierListCategory,
-  TierListCategoryData,
+import {
+  DEFAULT_CATEGORY_CONFIGS,
+  TIERLIST_CATEGORIES,
+  type TierListCategory,
+  type TierListCategoryData,
 } from '../../../src/sites/gardenleave/tierlist/types';
-import type {
-  DistributionId,
-  RankedItem,
-  TierConfig,
-} from '../../../src/sites/tiers/core/types';
+import {
+  MAX_TIER_COUNT,
+  MIN_TIER_COUNT,
+  normalizeDistributionId,
+  VALID_DISTRIBUTION_IDS,
+} from '../../../src/sites/tiers/core/tierDistributions';
+import type { RankedItem, TierConfig } from '../../../src/sites/tiers/core/types';
 
 export interface TierlistEnv extends Env {
   TIERLIST_ADMIN_PASS_HASH?: string;
   TIERLIST_SESSION_SECRET?: string;
 }
 
-export const VALID_CATEGORIES: readonly TierListCategory[] = [
-  'cities',
-  'countries',
-  'experiences',
-] as const;
-
-const VALID_DISTRIBUTIONS: ReadonlySet<string> = new Set<DistributionId>([
-  'normal',
-  'uniform',
-  'pyramid',
-]);
+export const VALID_CATEGORIES: readonly TierListCategory[] = TIERLIST_CATEGORIES;
 
 export function normalizeStoredTierConfig(config: TierConfig): TierConfig {
-  if (VALID_DISTRIBUTIONS.has(config.distribution)) {
+  const distribution = normalizeDistributionId(config.distribution);
+  if (distribution === config.distribution) {
     return config;
   }
   return {
     ...config,
-    distribution: 'normal',
+    distribution,
   };
 }
 
-export const SESSION_COOKIE_NAME = 'gl_tierlist_session';
-export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
-export const MAX_BODY_BYTES = 256 * 1024; // 256 KB hard cap
+const SESSION_COOKIE_NAME = 'gl_tierlist_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const MAX_BODY_BYTES = 256 * 1024; // 256 KB hard cap
 const MAX_ITEMS_PER_CATEGORY = 500;
 const PBKDF2_MAX_ITERATIONS = 100_000;
+const CONTROL_OR_WHITESPACE_RE = /[\u0000-\u0020\u007f]/;
 
 export function jsonResponse(
   body: unknown,
@@ -67,13 +63,31 @@ export function isValidCategory(value: unknown): value is TierListCategory {
  * Rejects cross-origin state-changing requests (defense-in-depth alongside SameSite=Strict).
  */
 export function verifySameOrigin(request: Request): boolean {
+  const expectedOrigin = new URL(request.url).origin;
   const origin = request.headers.get('Origin');
-  if (!origin) return true;
-  try {
-    return new URL(origin).origin === new URL(request.url).origin;
-  } catch {
+  if (origin) {
+    try {
+      return new URL(origin).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  const fetchSite = request.headers.get('Sec-Fetch-Site')?.toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
     return false;
   }
+
+  const referer = request.headers.get('Referer');
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -99,16 +113,20 @@ export async function readBoundedJson<T = unknown>(
   const chunks: Uint8Array[] = [];
   let total = 0;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (!value) continue;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      return { ok: false, status: 413, error: 'Request payload is too large.' };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false, status: 413, error: 'Request payload is too large.' };
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+  } catch {
+    return { ok: false, status: 400, error: 'Failed to read request body.' };
   }
 
   const merged = new Uint8Array(total);
@@ -119,7 +137,7 @@ export async function readBoundedJson<T = unknown>(
   }
 
   try {
-    const text = new TextDecoder().decode(merged);
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(merged);
     const data = JSON.parse(text) as T;
     return { ok: true, data };
   } catch {
@@ -238,7 +256,7 @@ export async function createSessionToken(secret: string): Promise<string> {
   return `${payload}.${toBase64Url(new Uint8Array(sig))}`;
 }
 
-export async function verifySessionToken(
+async function verifySessionToken(
   token: string,
   secret: string
 ): Promise<boolean> {
@@ -263,7 +281,7 @@ export async function verifySessionToken(
   );
 }
 
-export function readCookie(request: Request, name: string): string | null {
+function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get('Cookie');
   if (!header) return null;
   for (const part of header.split(';')) {
@@ -271,7 +289,11 @@ export function readCookie(request: Request, name: string): string | null {
     if (eq === -1) continue;
     const k = part.slice(0, eq).trim();
     if (k === name) {
-      return decodeURIComponent(part.slice(eq + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -301,6 +323,9 @@ export function buildSessionCookieHeader(
     'SameSite=Strict',
     `Max-Age=${maxAgeSeconds}`,
   ];
+  if (maxAgeSeconds === 0) {
+    attrs.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+  }
   if (isHttps) attrs.push('Secure');
   return attrs.join('; ');
 }
@@ -331,6 +356,9 @@ function validateImageReference(
   if (trimmed.length > 1024) {
     return { ok: false, error: 'Image URL is too long (max 1024 characters).' };
   }
+  if (CONTROL_OR_WHITESPACE_RE.test(trimmed)) {
+    return { ok: false, error: 'Image URL must not contain spaces or control characters.' };
+  }
   if (/^data:/i.test(trimmed)) {
     return {
       ok: false,
@@ -345,12 +373,12 @@ function validateImageReference(
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { ok: false, error: 'Image URL must use http://, https://, or a / relative path.' };
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, error: 'Image URL must use https:// or a / relative path.' };
     }
     return { ok: true, value: trimmed };
   } catch {
-    return { ok: false, error: 'Image must be a valid URL or / relative path.' };
+    return { ok: false, error: 'Image must be a valid https:// URL or / relative path.' };
   }
 }
 
@@ -362,10 +390,13 @@ export function validateTierConfig(
   }
   const obj = raw as Record<string, unknown>;
   const tierCount = Number(obj.tierCount);
-  if (!Number.isInteger(tierCount) || tierCount < 3 || tierCount > 7) {
-    return { ok: false, error: 'tierCount must be an integer between 3 and 7.' };
+  if (!Number.isInteger(tierCount) || tierCount < MIN_TIER_COUNT || tierCount > MAX_TIER_COUNT) {
+    return {
+      ok: false,
+      error: `tierCount must be an integer between ${MIN_TIER_COUNT} and ${MAX_TIER_COUNT}.`,
+    };
   }
-  if (typeof obj.distribution !== 'string' || !VALID_DISTRIBUTIONS.has(obj.distribution)) {
+  if (typeof obj.distribution !== 'string' || !VALID_DISTRIBUTION_IDS.has(obj.distribution)) {
     return { ok: false, error: 'Invalid distribution type.' };
   }
   const spreadZ = Number(obj.spreadZ);
@@ -379,19 +410,22 @@ export function validateTierConfig(
 
   let customLabels: string[] | undefined;
   if (obj.customLabels !== undefined) {
-    if (!Array.isArray(obj.customLabels) || obj.customLabels.length > 7) {
-      return { ok: false, error: 'customLabels must be an array of at most 7 strings.' };
+    if (!Array.isArray(obj.customLabels) || obj.customLabels.length > MAX_TIER_COUNT) {
+      return {
+        ok: false,
+        error: `customLabels must be an array of at most ${MAX_TIER_COUNT} strings.`,
+      };
     }
-    customLabels = obj.customLabels.map((lbl) =>
-      typeof lbl === 'string' ? lbl.trim().slice(0, 24) : ''
-    );
+    customLabels = obj.customLabels
+      .slice(0, tierCount)
+      .map((lbl) => (typeof lbl === 'string' ? lbl.trim().slice(0, 24) : ''));
   }
 
   return {
     ok: true,
     value: {
       tierCount,
-      distribution: obj.distribution as DistributionId,
+      distribution: obj.distribution as TierConfig['distribution'],
       spreadZ: Math.round(spreadZ * 100) / 100,
       pyramidRatio: Math.round(pyramidRatio * 100) / 100,
       ...(customLabels ? { customLabels } : {}),
@@ -421,18 +455,21 @@ export function validateItems(
       return { ok: false, error: `Item at index ${i} must be an object.` };
     }
     const obj = entry as Record<string, unknown>;
-    const id = sanitizeOptionalString(obj.id, 120);
-    const title = sanitizeOptionalString(obj.title, 160);
-    if (!id) {
+    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
+    if (!rawId) {
       return { ok: false, error: `Item at index ${i} is missing a valid id.` };
     }
+    if (rawId.length > 120) {
+      return { ok: false, error: `Item at index ${i} id exceeds 120 characters.` };
+    }
+    const title = sanitizeOptionalString(obj.title, 160);
     if (!title) {
-      return { ok: false, error: `Item "${id}" is missing a non-empty title.` };
+      return { ok: false, error: `Item "${rawId}" is missing a non-empty title.` };
     }
-    if (seenIds.has(id)) {
-      return { ok: false, error: `Duplicate item id "${id}".` };
+    if (seenIds.has(rawId)) {
+      return { ok: false, error: `Duplicate item id "${rawId}".` };
     }
-    seenIds.add(id);
+    seenIds.add(rawId);
 
     const imageCheck = validateImageReference(obj.image);
     if (!imageCheck.ok) {
@@ -440,12 +477,12 @@ export function validateItems(
     }
 
     const createdAt =
-      typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt)
+      typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) && obj.createdAt >= 0
         ? Math.floor(obj.createdAt)
         : Date.now();
 
     const item: RankedItem = {
-      id,
+      id: rawId,
       title,
       createdAt,
     };
@@ -474,13 +511,9 @@ export function validateItems(
 }
 
 export function defaultCategoryData(category: TierListCategory): TierListCategoryData {
-  const tierConfig: TierConfig =
-    category === 'experiences'
-      ? { tierCount: 5, distribution: 'pyramid', spreadZ: 2.0, pyramidRatio: 1.65 }
-      : { tierCount: 5, distribution: 'normal', spreadZ: 2.0, pyramidRatio: 1.75 };
   return {
     category,
-    tierConfig,
+    tierConfig: { ...DEFAULT_CATEGORY_CONFIGS[category] },
     items: [],
     version: 0,
     updatedAt: '',

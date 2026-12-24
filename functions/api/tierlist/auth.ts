@@ -1,18 +1,12 @@
 import {
   buildSessionCookieHeader,
   createSessionToken,
-  isAuthenticatedRequest,
   jsonResponse,
   readBoundedJson,
   TierlistEnv,
   verifyPassphrase,
   verifySameOrigin,
 } from './_shared';
-
-export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env }) => {
-  const authenticated = await isAuthenticatedRequest(request, env);
-  return jsonResponse({ authenticated }, 200, { 'Cache-Control': 'no-store' });
-};
 
 export const onRequestPost: PagesFunction<TierlistEnv> = async ({ request, env }) => {
   if (!verifySameOrigin(request)) {
@@ -40,9 +34,14 @@ export const onRequestPost: PagesFunction<TierlistEnv> = async ({ request, env }
   }
 
   const passphrase =
-    typeof parsed.data.passphrase === 'string' ? parsed.data.passphrase : '';
-  if (!passphrase || passphrase.length > 256) {
+    typeof parsed.data.passphrase === 'string' ? parsed.data.passphrase.trim() : '';
+  if (!passphrase) {
     return jsonResponse({ error: 'Passphrase is required.' }, 400, {
+      'Cache-Control': 'no-store',
+    });
+  }
+  if (passphrase.length > 256) {
+    return jsonResponse({ error: 'Passphrase is too long.' }, 400, {
       'Cache-Control': 'no-store',
     });
   }

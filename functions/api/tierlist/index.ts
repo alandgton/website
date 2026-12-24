@@ -27,6 +27,8 @@ interface StateRow {
   updated_at: string;
 }
 
+const MAX_REVISIONS_PER_CATEGORY = 25;
+
 export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env }) => {
   if (!env.TIERLIST_DB) {
     return jsonResponse({ error: 'D1 database binding TIERLIST_DB is not configured.' }, 503);
@@ -74,8 +76,10 @@ export const onRequestGet: PagesFunction<TierlistEnv> = async ({ request, env })
       Vary: 'Cookie',
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Database read failed.';
-    return jsonResponse({ error: message }, 500, { 'Cache-Control': 'no-store' });
+    console.error('[tierlist GET] D1 error:', err);
+    return jsonResponse({ error: 'Failed to load tier lists.' }, 500, {
+      'Cache-Control': 'no-store',
+    });
   }
 };
 
@@ -140,68 +144,87 @@ export const onRequestPut: PagesFunction<TierlistEnv> = async ({ request, env })
       .bind(category)
       .first<{ version: number }>();
 
+    let nextVersion: number;
+
     if (!existing) {
       if (expectedVersion !== 0) {
         return jsonResponse(
           { error: 'Category version mismatch. Refresh and try again.', currentVersion: 0 },
-          409
+          409,
+          { 'Cache-Control': 'no-store' }
         );
       }
 
-      const nextVersion = 1;
-      await env.TIERLIST_DB.batch([
-        env.TIERLIST_DB.prepare(
-          'INSERT INTO tierlist_state (category, tier_config_json, items_json, version, updated_at) VALUES (?, ?, ?, ?, ?)'
-        ).bind(category, cfgJson, itemsJson, nextVersion, now),
-        env.TIERLIST_DB.prepare(
-          'INSERT INTO tierlist_revisions (category, version, tier_config_json, items_json, created_at) VALUES (?, ?, ?, ?, ?)'
-        ).bind(category, nextVersion, cfgJson, itemsJson, now),
-      ]);
+      nextVersion = 1;
+      // Atomic conditional insert first so racing writers never emit phantom revisions or 500 PK errors
+      const insertRes = await env.TIERLIST_DB.prepare(
+        'INSERT OR IGNORE INTO tierlist_state (category, tier_config_json, items_json, version, updated_at) VALUES (?, ?, ?, ?, ?)'
+      )
+        .bind(category, cfgJson, itemsJson, nextVersion, now)
+        .run();
 
-      return jsonResponse(
-        { ok: true, category, version: nextVersion, updatedAt: now },
-        200,
-        { 'Cache-Control': 'no-store' }
-      );
-    }
+      if (!insertRes.meta || insertRes.meta.changes !== 1) {
+        return jsonResponse(
+          { error: 'Concurrent edit detected. Reload and try again.' },
+          409,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+    } else {
+      if (existing.version !== expectedVersion) {
+        return jsonResponse(
+          {
+            error:
+              'This list was updated in another tab or device. Reload the latest version before saving.',
+            currentVersion: existing.version,
+          },
+          409,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
 
-    if (existing.version !== expectedVersion) {
-      return jsonResponse(
-        {
-          error:
-            'This list was updated in another tab or device. Reload the latest version before saving.',
-          currentVersion: existing.version,
-        },
-        409,
-        { 'Cache-Control': 'no-store' }
-      );
-    }
-
-    const nextVersion = existing.version + 1;
-    const [updateRes] = await env.TIERLIST_DB.batch([
-      env.TIERLIST_DB.prepare(
+      nextVersion = existing.version + 1;
+      // Execute guarded UPDATE first and check changes === 1 BEFORE inserting into tierlist_revisions
+      const updateRes = await env.TIERLIST_DB.prepare(
         'UPDATE tierlist_state SET tier_config_json = ?, items_json = ?, version = ?, updated_at = ? WHERE category = ? AND version = ?'
-      ).bind(cfgJson, itemsJson, nextVersion, now, category, expectedVersion),
+      )
+        .bind(cfgJson, itemsJson, nextVersion, now, category, expectedVersion)
+        .run();
+
+      if (!updateRes.meta || updateRes.meta.changes !== 1) {
+        return jsonResponse(
+          { error: 'Concurrent edit detected. Reload and try again.' },
+          409,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+    }
+
+    await env.TIERLIST_DB.batch([
       env.TIERLIST_DB.prepare(
         'INSERT INTO tierlist_revisions (category, version, tier_config_json, items_json, created_at) VALUES (?, ?, ?, ?, ?)'
       ).bind(category, nextVersion, cfgJson, itemsJson, now),
+      env.TIERLIST_DB.prepare(
+        'DELETE FROM tierlist_revisions WHERE category = ? AND id NOT IN (SELECT id FROM tierlist_revisions WHERE category = ? ORDER BY version DESC, id DESC LIMIT ?)'
+      ).bind(category, category, MAX_REVISIONS_PER_CATEGORY),
     ]);
 
-    if (!updateRes.meta || updateRes.meta.changes !== 1) {
-      return jsonResponse(
-        { error: 'Concurrent edit detected. Reload and try again.' },
-        409,
-        { 'Cache-Control': 'no-store' }
-      );
-    }
-
     return jsonResponse(
-      { ok: true, category, version: nextVersion, updatedAt: now },
+      {
+        ok: true,
+        category,
+        version: nextVersion,
+        updatedAt: now,
+        tierConfig: configCheck.value,
+        items: itemsCheck.value,
+      },
       200,
       { 'Cache-Control': 'no-store' }
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to save tierlist.';
-    return jsonResponse({ error: message }, 500, { 'Cache-Control': 'no-store' });
+    console.error('[tierlist PUT] D1 error:', err);
+    return jsonResponse({ error: 'Failed to save tier list.' }, 500, {
+      'Cache-Control': 'no-store',
+    });
   }
 };

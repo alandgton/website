@@ -318,11 +318,26 @@ for (const [key, entry] of Object.entries(BUILTIN_GAZETTEER)) {
 const memoryGeoCache = new Map<string, CityConfig>();
 let localStorageCacheSnapshot: Record<string, CityConfig> | null = null;
 
+function isValidCoordinates(coords: unknown): coords is [number, number] {
+  return (
+    Array.isArray(coords) &&
+    coords.length === 2 &&
+    typeof coords[0] === 'number' &&
+    typeof coords[1] === 'number' &&
+    Number.isFinite(coords[0]) &&
+    Number.isFinite(coords[1])
+  );
+}
+
 function loadLocalStorageCache(): Record<string, CityConfig> {
   if (localStorageCacheSnapshot) return localStorageCacheSnapshot;
   try {
     const raw = window.localStorage.getItem(LOCAL_STORAGE_CACHE_KEY);
-    localStorageCacheSnapshot = raw ? (JSON.parse(raw) as Record<string, CityConfig>) : {};
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    localStorageCacheSnapshot =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, CityConfig>)
+        : {};
   } catch {
     localStorageCacheSnapshot = {};
   }
@@ -332,8 +347,9 @@ function loadLocalStorageCache(): Record<string, CityConfig> {
 function saveToLocalStorageCache(cityId: string, config: CityConfig): void {
   try {
     const current = loadLocalStorageCache();
-    current[cityId.trim().toLowerCase()] = config;
-    window.localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(current));
+    const next = { ...current, [cityId.trim().toLowerCase()]: config };
+    window.localStorage.setItem(LOCAL_STORAGE_CACHE_KEY, JSON.stringify(next));
+    localStorageCacheSnapshot = next;
   } catch {
     // Ignore storage quota or privacy mode errors
   }
@@ -370,7 +386,7 @@ export function resolveCitySync(cityId: string): CityConfig | null {
   }
 
   const stored = loadLocalStorageCache()[key];
-  if (stored && Array.isArray(stored.coordinates) && stored.coordinates.length === 2) {
+  if (stored && isValidCoordinates(stored.coordinates)) {
     const resolved: CityConfig = { ...stored, id: cityId };
     memoryGeoCache.set(key, resolved);
     return resolved;
@@ -431,6 +447,11 @@ export async function geocodeCityAsync(cityId: string): Promise<CityConfig | nul
       const results = await res.json();
       const first = results?.[0];
       if (first && first.lon && first.lat) {
+        const lon = parseFloat(first.lon);
+        const lat = parseFloat(first.lat);
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+          return null;
+        }
         const displayParts = String(first.display_name || trimmed).split(',');
         const name = displayParts[0]?.trim() || trimmed;
         const country = displayParts[displayParts.length - 1]?.trim() || '';
@@ -439,7 +460,7 @@ export async function geocodeCityAsync(cityId: string): Promise<CityConfig | nul
           name,
           country,
           fullName: country && name !== country ? `${name}, ${country}` : name,
-          coordinates: [ parseFloat(first.lon), parseFloat(first.lat) ],
+          coordinates: [lon, lat],
         };
         memoryGeoCache.set(key, resolved);
         saveToLocalStorageCache(cityId, resolved);

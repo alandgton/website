@@ -18,7 +18,7 @@ export const DEFAULT_TIER_CONFIG: TierConfig = {
   pyramidRatio: 1.75,
 };
 
-export const DEFAULT_TIER_LABELS: Record<number, string[]> = {
+const DEFAULT_TIER_LABELS: Record<number, string[]> = {
   3: ['S', 'A', 'B'],
   4: ['S', 'A', 'B', 'C'],
   5: ['S', 'A', 'B', 'C', 'D'],
@@ -26,10 +26,9 @@ export const DEFAULT_TIER_LABELS: Record<number, string[]> = {
   7: ['S+', 'S', 'A', 'B', 'C', 'D', 'F'],
 };
 
-export interface DistributionMeta {
+interface DistributionMeta {
   id: DistributionId;
   label: string;
-  shortLabel: string;
   description: string;
   param?: {
     key: 'spreadZ' | 'pyramidRatio';
@@ -37,7 +36,6 @@ export interface DistributionMeta {
     min: number;
     max: number;
     step: number;
-    defaultValue: number;
   };
 }
 
@@ -45,7 +43,6 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
   normal: {
     id: 'normal',
     label: 'Bell Curve',
-    shortLabel: 'Normal',
     description:
       'Clusters most items in the middle tiers while keeping the top and bottom tiers rare.',
     param: {
@@ -54,20 +51,17 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
       min: 1.2,
       max: 2.8,
       step: 0.1,
-      defaultValue: 2.0,
     },
   },
   uniform: {
     id: 'uniform',
     label: 'Uniform',
-    shortLabel: 'Uniform',
     description:
       'Splits the ranked list evenly so every tier holds roughly the same number of items.',
   },
   pyramid: {
     id: 'pyramid',
     label: 'Pyramid',
-    shortLabel: 'Pyramid',
     description:
       'Keeps the top tier ultra-exclusive while widening each lower tier exponentially.',
     param: {
@@ -76,7 +70,6 @@ export const DISTRIBUTION_META: Record<DistributionId, DistributionMeta> = {
       min: 1.3,
       max: 2.5,
       step: 0.05,
-      defaultValue: 1.75,
     },
   },
 };
@@ -87,7 +80,7 @@ export const DISTRIBUTION_LIST: DistributionMeta[] = [
   DISTRIBUTION_META.pyramid,
 ];
 
-const VALID_DISTRIBUTION_IDS: ReadonlySet<string> = new Set<DistributionId>([
+export const VALID_DISTRIBUTION_IDS: ReadonlySet<string> = new Set<DistributionId>([
   'normal',
   'uniform',
   'pyramid',
@@ -101,78 +94,57 @@ export function normalizeDistributionId(value: unknown): DistributionId {
 
 const TIER_STYLE_BY_KEY: Record<string, TierStyleToken> = {
   'S+': {
-    labelKey: 'S+',
     railBg: 'bg-fuchsia-500',
     railText: 'text-white',
-    badgeBg: 'bg-fuchsia-500/20',
-    badgeText: 'text-fuchsia-300',
     borderAccent: 'border-fuchsia-500/40',
     hex: '#d946ef',
     hexText: '#ffffff',
   },
   S: {
-    labelKey: 'S',
     railBg: 'bg-amber-400',
     railText: 'text-slate-950',
-    badgeBg: 'bg-amber-400/20',
-    badgeText: 'text-amber-300',
     borderAccent: 'border-amber-400/40',
     hex: '#fbbf24',
     hexText: '#060913',
   },
   A: {
-    labelKey: 'A',
     railBg: 'bg-rose-500',
     railText: 'text-white',
-    badgeBg: 'bg-rose-500/20',
-    badgeText: 'text-rose-300',
     borderAccent: 'border-rose-500/40',
     hex: '#f43f5e',
     hexText: '#ffffff',
   },
   B: {
-    labelKey: 'B',
     railBg: 'bg-sky-500',
     railText: 'text-slate-950',
-    badgeBg: 'bg-sky-500/20',
-    badgeText: 'text-sky-300',
     borderAccent: 'border-sky-500/40',
     hex: '#38bdf8',
     hexText: '#060913',
   },
   C: {
-    labelKey: 'C',
     railBg: 'bg-emerald-500',
     railText: 'text-slate-950',
-    badgeBg: 'bg-emerald-500/20',
-    badgeText: 'text-emerald-300',
     borderAccent: 'border-emerald-500/40',
     hex: '#10b981',
     hexText: '#060913',
   },
   D: {
-    labelKey: 'D',
     railBg: 'bg-indigo-500',
     railText: 'text-white',
-    badgeBg: 'bg-indigo-500/20',
-    badgeText: 'text-indigo-300',
     borderAccent: 'border-indigo-500/40',
     hex: '#6366f1',
     hexText: '#ffffff',
   },
   F: {
-    labelKey: 'F',
     railBg: 'bg-slate-600',
     railText: 'text-slate-100',
-    badgeBg: 'bg-slate-600/30',
-    badgeText: 'text-slate-300',
     borderAccent: 'border-slate-600/50',
     hex: '#475569',
     hexText: '#f1f5f9',
   },
 };
 
-export function clampTierCount(k: number): number {
+function clampTierCount(k: number): number {
   return Math.max(MIN_TIER_COUNT, Math.min(MAX_TIER_COUNT, Math.round(k)));
 }
 
@@ -190,7 +162,7 @@ export function resolveTierLabels(k: number, customLabels?: string[]): string[] 
   });
 }
 
-export function getTierStyle(defaultLabel: string): TierStyleToken {
+function getTierStyle(defaultLabel: string): TierStyleToken {
   return TIER_STYLE_BY_KEY[defaultLabel] ?? TIER_STYLE_BY_KEY.C;
 }
 
@@ -209,22 +181,22 @@ function erf(x: number): number {
 }
 
 /** Standard normal cumulative distribution function Φ(x). */
-export function normalCdf(x: number): number {
+function normalCdf(x: number): number {
   return 0.5 * (1 + erf(x / Math.SQRT2));
 }
 
 /**
  * Computes raw non-negative tier weights for K tiers under the selected statistical distribution.
  */
-export function computeDistributionWeights(
+function computeDistributionWeights(
   k: number,
   distribution: DistributionId,
   spreadZ: number = DEFAULT_TIER_CONFIG.spreadZ,
   pyramidRatio: number = DEFAULT_TIER_CONFIG.pyramidRatio
 ): number[] {
   const count = clampTierCount(k);
-  const safeZ = Math.max(0.5, Math.min(4.0, Number.isFinite(spreadZ) ? spreadZ : 2.0));
-  const safeR = Math.max(1.05, Math.min(4.0, Number.isFinite(pyramidRatio) ? pyramidRatio : 1.75));
+  const safeZ = Math.max(1.2, Math.min(2.8, Number.isFinite(spreadZ) ? spreadZ : 2.0));
+  const safeR = Math.max(1.3, Math.min(2.5, Number.isFinite(pyramidRatio) ? pyramidRatio : 1.75));
 
   const weights: number[] = [];
   for (let i = 0; i < count; i++) {
@@ -256,7 +228,7 @@ export function computeDistributionWeights(
  * Maps N ordered items across K tiers using the Largest Remainder (Hamilton) method.
  * Guarantee: sum(counts) === N for every N >= 0 and 3 <= K <= 7.
  */
-export function apportionTierCounts(
+function apportionTierCounts(
   n: number,
   k: number,
   distribution: DistributionId,
@@ -344,7 +316,6 @@ export function assignItemsToTiers<T extends RankedItem>(
       defaultLabel: defaultLabels[t],
       style,
       count: bucketItems.length,
-      percentage: items.length > 0 ? Math.round((bucketItems.length / items.length) * 100) : 0,
       items: bucketItems,
     });
   }
@@ -352,14 +323,12 @@ export function assignItemsToTiers<T extends RankedItem>(
   return {
     buckets,
     assignments,
-    labels,
-    counts,
     total: items.length,
   };
 }
 
 /**
- * Computes the middle insertion index `Math.floor(N / 2)` per SPEC.md §3.2.
+ * Computes the middle insertion index `Math.floor(N / 2)`.
  */
 export function getMiddleInsertIndex(length: number): number {
   return Math.floor(Math.max(0, length) / 2);

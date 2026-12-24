@@ -63,64 +63,67 @@ export function TierBoard<T extends RankedItem>({
                     data-item-id={item.id}
                     data-rank={rank}
                     data-tier={bucket.label}
-                    onClick={onSelectItem ? () => onSelectItem(entry) : undefined}
-                    role={onSelectItem ? 'button' : undefined}
-                    tabIndex={onSelectItem ? 0 : undefined}
-                    onKeyDown={
-                      onSelectItem
-                        ? (e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSelectItem(entry);
-                            }
-                          }
-                        : undefined
-                    }
                     className={`group relative flex items-center gap-2 rounded-xl border bg-slate-900/90 px-2.5 py-2 text-xs transition ${
                       isNew
                         ? 'border-sky-400 ring-2 ring-sky-400/40'
                         : `${bucket.style.borderAccent} hover:border-slate-600`
-                    } ${onSelectItem ? 'cursor-pointer hover:bg-slate-800/90' : ''} max-w-full`}
+                    } ${onSelectItem ? 'hover:bg-slate-800/90' : ''} max-w-full`}
                   >
-                    {item.image ? (
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                        className="h-10 w-10 rounded-lg object-cover border border-slate-800 shrink-0 bg-slate-950"
-                      />
-                    ) : item.flag ? (
-                      <span
-                        className="h-9 w-9 rounded-lg border border-slate-800 bg-slate-950/90 flex items-center justify-center text-lg shrink-0 select-none"
-                        aria-hidden="true"
-                      >
-                        {item.flag}
-                      </span>
-                    ) : null}
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-[190px]">
-                          {item.title}
+                    <div
+                      onClick={onSelectItem ? () => onSelectItem(entry) : undefined}
+                      role={onSelectItem ? 'button' : undefined}
+                      tabIndex={onSelectItem ? 0 : undefined}
+                      onKeyDown={
+                        onSelectItem
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSelectItem(entry);
+                              }
+                            }
+                          : undefined
+                      }
+                      className={`flex items-center gap-2 min-w-0 ${
+                        onSelectItem ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 rounded-lg' : ''
+                      }`}
+                    >
+                      {item.image ? (
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-10 w-10 rounded-lg object-cover border border-slate-800 shrink-0 bg-slate-950"
+                        />
+                      ) : item.flag ? (
+                        <span
+                          className="h-9 w-9 rounded-lg border border-slate-800 bg-slate-950/90 flex items-center justify-center text-lg shrink-0 select-none"
+                          aria-hidden="true"
+                        >
+                          {item.flag}
                         </span>
-                      </div>
-                      {(metaLabel || isNew) && (
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 truncate max-w-[195px]">
-                          {metaLabel && <span className="truncate font-mono">{metaLabel}</span>}
-                          {isNew && (
-                            <span className="px-1 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px]">
-                              NEW
-                            </span>
-                          )}
+                      ) : null}
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-[190px]">
+                            {item.title}
+                          </span>
                         </div>
-                      )}
+                        {(metaLabel || isNew) && (
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 truncate max-w-[195px]">
+                            {metaLabel && <span className="truncate font-mono">{metaLabel}</span>}
+                            {isNew && (
+                              <span className="px-1 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px]">
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {interactive && (
-                      <div
-                        className="flex items-center gap-0.5 ml-1 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                      <div className="flex items-center gap-0.5 ml-1 shrink-0">
                         {onMoveItem && (
                           <>
                             <button

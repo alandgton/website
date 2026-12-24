@@ -227,7 +227,7 @@ function buildDisplayStays(
     const barStart = block.startDate;
     const barEnd = nights > 0 ? addDaysIso(block.endDate, -1) : block.startDate;
     const status: LegStatus =
-      block.leg && !block.hasMergedFutureGap
+      block.leg && (!block.hasMergedFutureGap || block.leg.booked)
         ? getStatusForLeg(block.leg)
         : block.startDate <= todayIso
           ? 'done'
@@ -797,6 +797,14 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
   const [activeCalendarMonth, setActiveCalendarMonth] = useState<string>(defaultCalendarMonth);
   const scrollSpyRafRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    if (months.length === 0) {
+      setActiveCalendarMonth('');
+    } else if (!months.some((m) => m.name === activeCalendarMonth)) {
+      setActiveCalendarMonth(defaultCalendarMonth);
+    }
+  }, [activeCalendarMonth, defaultCalendarMonth, months]);
+
   const updateCalendarScrollSpy = useCallback(() => {
     const container = calendarContainerRef.current;
     if (!container) return;
@@ -1132,10 +1140,7 @@ export const SchedulePanel: React.FC<SchedulePanelProps> = ({
                           })}
                         </div>
 
-                        <div
-                          className="relative z-10 grid grid-cols-7 gap-0.5 px-0.5 mt-0.5"
-                          style={{ gridAutoFlow: 'dense' }}
-                        >
+                        <div className="relative z-10 grid grid-cols-7 gap-0.5 px-0.5 mt-0.5">
                           {isKickoffWeek && normalizedKickoff && (
                             <div
                               data-testid="schedule-kickoff-calendar"

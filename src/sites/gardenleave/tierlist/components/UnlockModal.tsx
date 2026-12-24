@@ -41,8 +41,9 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!passphrase.trim() || isSubmitting) return;
-    await onSubmit(passphrase);
+    const trimmed = passphrase.trim();
+    if (!trimmed || isSubmitting) return;
+    await onSubmit(trimmed);
   };
 
   return (

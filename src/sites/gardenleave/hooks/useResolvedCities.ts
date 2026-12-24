@@ -43,19 +43,25 @@ export function useResolvedCities(itinerary: ItineraryLegConfig[]): UseResolvedC
   const [asyncResolved, setAsyncResolved] = useState<Record<string, CityConfig>>({});
   const [isGeocoding, setIsGeocoding] = useState<boolean>(false);
   const [failedCities, setFailedCities] = useState<string[]>([]);
-  const attemptedCityIdsRef = useRef<Set<string>>(new Set());
+  const inFlightCityIdsRef = useRef<Set<string>>(new Set());
+  const failedCityIdsRef = useRef<Set<string>>(new Set());
 
   // 2. Asynchronous geocoding pass for any newly added city names not in the cache
   useEffect(() => {
     const toFetch = syncResult.pending.filter(
-      (id) => !attemptedCityIdsRef.current.has(id)
+      (id) => !inFlightCityIdsRef.current.has(id) && !failedCityIdsRef.current.has(id)
     );
     if (toFetch.length === 0) {
-      setIsGeocoding(false);
+      if (inFlightCityIdsRef.current.size === 0) {
+        setIsGeocoding(false);
+      }
       return;
     }
 
     let cancelled = false;
+    for (const id of toFetch) {
+      inFlightCityIdsRef.current.add(id);
+    }
     setIsGeocoding(true);
 
     Promise.all(
@@ -64,15 +70,19 @@ export function useResolvedCities(itinerary: ItineraryLegConfig[]): UseResolvedC
         return { cityId, result };
       })
     ).then((outcomes) => {
+      for (const { cityId } of outcomes) {
+        inFlightCityIdsRef.current.delete(cityId);
+      }
       if (cancelled) return;
       const newlyFound: Record<string, CityConfig> = {};
       const notFound: string[] = [];
 
       for (const { cityId, result } of outcomes) {
-        attemptedCityIdsRef.current.add(cityId);
         if (result) {
+          failedCityIdsRef.current.delete(cityId);
           newlyFound[cityId] = result;
         } else {
+          failedCityIdsRef.current.add(cityId);
           notFound.push(cityId);
         }
       }
@@ -85,7 +95,7 @@ export function useResolvedCities(itinerary: ItineraryLegConfig[]): UseResolvedC
         const retained = prev.filter((id) => pendingSet.has(id) && !newlyFound[id]);
         return Array.from(new Set([...retained, ...notFound]));
       });
-      setIsGeocoding(false);
+      setIsGeocoding(inFlightCityIdsRef.current.size > 0);
     });
 
     return () => {

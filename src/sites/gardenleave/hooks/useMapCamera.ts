@@ -15,7 +15,6 @@ export interface UseMapCameraReturn {
   svgRef: React.RefObject<SVGSVGElement>;
   cameraGroupRef: React.RefObject<SVGGElement>;
   projection: GeoProjection;
-  transform: ZoomTransform;
   zoomK: number;
   invScale: number;
   labelScaleBoost: number;
@@ -43,13 +42,14 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
   const cameraGroupRef = useRef<SVGGElement>(null);
   const zoomBehaviorRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const lastCommittedZoomKRef = useRef<number>(1);
+  const pendingZoomKRef = useRef<number | null>(null);
   const rafIdRef = useRef<number | null>(null);
-  const isProgrammaticFlightRef = useRef<boolean>(false);
+  const flightSeqRef = useRef<number>(0);
+  const activeFlightIdRef = useRef<number | null>(null);
 
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
-  const [transform, setTransform] = useState<ZoomTransform>(() => zoomIdentity);
   const [scaleZoomK, setScaleZoomK] = useState<number>(1);
   const [activeRegionId, setActiveRegionId] = useState<string | null>('world');
 
@@ -120,7 +120,7 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
       })
       .on('start', (event) => {
         if (event.sourceEvent) {
-          isProgrammaticFlightRef.current = false;
+          activeFlightIdRef.current = null;
         }
       })
       .on('zoom', (event) => {
@@ -133,34 +133,58 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
         }
 
         if (event.sourceEvent) {
-          isProgrammaticFlightRef.current = false;
+          activeFlightIdRef.current = null;
           setActiveRegionId((prev) => (prev !== null ? null : prev));
         }
 
         // 2. During programmatic camera flights (e.g. Follow Camera in Journey Playback),
         //    freeze pin/label/line scaling and defer React state re-renders until the flight
         //    lands in .on('end') so the GPU transform animation runs with zero main-thread jank.
-        if (isProgrammaticFlightRef.current) {
+        if (activeFlightIdRef.current !== null) {
           return;
         }
 
         // 3. During manual user gestures, only trigger a React state re-render when zoomK
         //    changes by >= 30% (throttled via requestAnimationFrame) so continuous wheel/pinch
         //    zooming stays smooth; exact scale always commits on .on('end'). Pure panning
-        //    triggers zero React re-renders during the drag.
+        //    triggers zero React re-renders during or after the drag.
         const prevK = lastCommittedZoomKRef.current;
         const relDiff = Math.abs(nextTransform.k - prevK) / (prevK || 1);
+        pendingZoomKRef.current = nextTransform.k;
         if (relDiff >= 0.3 && rafIdRef.current === null) {
           rafIdRef.current = window.requestAnimationFrame(() => {
             rafIdRef.current = null;
-            lastCommittedZoomKRef.current = nextTransform.k;
-            setTransform(nextTransform);
-            setScaleZoomK(nextTransform.k);
+            const latestK = pendingZoomKRef.current;
+            if (latestK !== null && latestK !== lastCommittedZoomKRef.current) {
+              lastCommittedZoomKRef.current = latestK;
+              setScaleZoomK(latestK);
+            }
           });
         }
       })
       .on('end', (event) => {
-        isProgrammaticFlightRef.current = false;
+        // Ignore stale end events from a flight that was superseded by a newer flight
+        if (activeFlightIdRef.current !== null && !event.sourceEvent) {
+          const finalTransform: ZoomTransform = event.transform;
+          if (cameraGroupRef.current) {
+            cameraGroupRef.current.setAttribute('transform', finalTransform.toString());
+          }
+          // Only clear flight suppression when the ending flight matches the latest issued sequence
+          if (activeFlightIdRef.current === flightSeqRef.current) {
+            activeFlightIdRef.current = null;
+          }
+          if (rafIdRef.current !== null) {
+            window.cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = null;
+          }
+          if (finalTransform.k !== lastCommittedZoomKRef.current) {
+            lastCommittedZoomKRef.current = finalTransform.k;
+            setScaleZoomK(finalTransform.k);
+          }
+          return;
+        }
+
+        activeFlightIdRef.current = null;
         if (rafIdRef.current !== null) {
           window.cancelAnimationFrame(rafIdRef.current);
           rafIdRef.current = null;
@@ -169,17 +193,21 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
         if (cameraGroupRef.current) {
           cameraGroupRef.current.setAttribute('transform', finalTransform.toString());
         }
-        lastCommittedZoomKRef.current = finalTransform.k;
-        setTransform(finalTransform);
-        setScaleZoomK(finalTransform.k);
+        if (finalTransform.k !== lastCommittedZoomKRef.current) {
+          lastCommittedZoomKRef.current = finalTransform.k;
+          setScaleZoomK(finalTransform.k);
+        }
       });
 
     zoomBehaviorRef.current = zoomBehavior;
     const selection = select(svgEl);
     selection.call(zoomBehavior);
 
-    // Apply responsive initial framing on mount
+    // Apply responsive initial framing on mount (always writes DOM transform attribute from Frame 1)
     const initialTransform = computeWorldDefaultTransform();
+    if (cameraGroupRef.current) {
+      cameraGroupRef.current.setAttribute('transform', initialTransform.toString());
+    }
     if (initialTransform.k !== 1) {
       selection.call(zoomBehavior.transform, initialTransform);
     }
@@ -288,7 +316,6 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
-      isProgrammaticFlightRef.current = true;
 
       // When zooming IN, immediately pre-scale pins/labels/lines to the destination zoom level
       // so low-zoom text is never magnified into giant text while the camera flies closer.
@@ -297,9 +324,28 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
         setScaleZoomK(nextTransform.k);
       }
 
+      if (durationMs <= 0) {
+        activeFlightIdRef.current = null;
+        select(svgEl).interrupt().call(zoomBehavior.transform, nextTransform);
+        if (cameraGroupRef.current) {
+          cameraGroupRef.current.setAttribute('transform', nextTransform.toString());
+        }
+        lastCommittedZoomKRef.current = nextTransform.k;
+        setScaleZoomK(nextTransform.k);
+        return;
+      }
+
+      const flightId = ++flightSeqRef.current;
+      activeFlightIdRef.current = flightId;
+
       select(svgEl)
         .transition()
         .duration(durationMs)
+        .on('end', () => {
+          if (activeFlightIdRef.current === flightId) {
+            activeFlightIdRef.current = null;
+          }
+        })
         .call(zoomBehavior.transform, nextTransform);
     },
     [computeWorldDefaultTransform, mapConfig.height, mapConfig.scaleExtent, mapConfig.width, projection]
@@ -352,7 +398,6 @@ export function useMapCamera(mapConfig: MapRenderConfig): UseMapCameraReturn {
     svgRef,
     cameraGroupRef,
     projection,
-    transform,
     zoomK,
     invScale,
     labelScaleBoost,

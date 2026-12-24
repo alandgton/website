@@ -329,8 +329,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 type="url"
                 value={imageUrlInput}
                 onChange={(e) => {
-                  setImageUrlInput(e.target.value);
-                  if (e.target.value.trim()) {
+                  const nextUrl = e.target.value;
+                  setImageUrlInput(nextUrl);
+                  if (!image.startsWith('data:')) {
+                    setImage('');
+                  } else if (nextUrl.trim()) {
                     setImage('');
                   }
                 }}

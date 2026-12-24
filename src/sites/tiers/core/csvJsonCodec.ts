@@ -1,6 +1,6 @@
 import { RankedItem, TierAssignment, TierConfig } from './types';
 
-export interface ParsedImportResult {
+interface ParsedImportResult {
   items: RankedItem[];
   skippedCount: number;
   warnings: string[];
@@ -23,7 +23,7 @@ function normalizeOptionalString(val: unknown): string | undefined {
  * RFC 4180-compliant CSV parser supporting quoted commas, escaped double quotes (`""`),
  * CRLF/LF line endings, and embedded newlines inside quoted fields.
  */
-export function parseRfc4180Csv(input: string): string[][] {
+function parseRfc4180Csv(input: string): string[][] {
   const text = input.replace(/^\uFEFF/, ''); // Strip UTF-8 BOM if present
   const rows: string[][] = [];
   let currentRow: string[] = [];
@@ -114,8 +114,7 @@ const HEADER_ALIASES: Record<string, keyof RankedItem> = {
   tag: 'tag',
   category: 'tag',
   flag: 'flag',
-  sourceid: 'sourceId',
-  source_id: 'sourceId',
+  subtitle: 'subtitle',
 };
 
 export function parseCsvItems(csvText: string): ParsedImportResult {
@@ -171,7 +170,7 @@ export function parseCsvItems(csvText: string): ParsedImportResult {
       country: draft.country,
       tag: draft.tag,
       flag: draft.flag,
-      sourceId: draft.sourceId,
+      subtitle: draft.subtitle,
       createdAt: now + r,
     });
   }
@@ -201,7 +200,7 @@ function normalizeRawJsonObject(raw: unknown, createdAt: number): RankedItem | n
     country: normalizeOptionalString(obj.country ?? obj.country_name ?? obj.countryName),
     tag: normalizeOptionalString(obj.tag ?? obj.category),
     flag: normalizeOptionalString(obj.flag),
-    sourceId: normalizeOptionalString(obj.sourceId ?? obj.source_id),
+    subtitle: normalizeOptionalString(obj.subtitle),
     createdAt,
   };
 }
@@ -260,7 +259,10 @@ export function parseJsonItems(jsonText: string): ParsedImportResult {
 
 function escapeCsvCell(value: string | number | undefined): string {
   if (value === undefined || value === null) return '';
-  const str = String(value);
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -304,15 +306,18 @@ export function exportAssignmentsToJson(
       ...(config.customLabels?.length ? { customLabels: config.customLabels } : {}),
     },
     items: assignments.map(({ rank, tierLabel, item }) => ({
+      id: item.id,
       rank,
       tier: tierLabel,
-      ...(item.sourceId ? { sourceId: item.sourceId } : {}),
       title: item.title,
+      createdAt: item.createdAt,
+      ...(item.flag ? { flag: item.flag } : {}),
       ...(item.details ? { details: item.details } : {}),
       ...(item.date ? { date: item.date } : {}),
       ...(item.city ? { city: item.city } : {}),
       ...(item.country ? { country: item.country } : {}),
       ...(item.tag ? { tag: item.tag } : {}),
+      ...(item.subtitle ? { subtitle: item.subtitle } : {}),
       ...(item.image ? { image: item.image } : {}),
     })),
   };

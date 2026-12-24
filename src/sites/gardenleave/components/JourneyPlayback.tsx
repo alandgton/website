@@ -25,7 +25,11 @@ import {
 } from './CityPhotoCarousel';
 import { TransitModeLegendItems } from './TransitLegendBar';
 import { formatNights } from '../utils/itineraryStats';
-import { LEG_STATUS_META } from '../utils/legStatus';
+import {
+  getLocalTodayIso,
+  LEG_STATUS_META,
+  resolveLegStatus,
+} from '../utils/legStatus';
 
 interface JourneyPlaybackProps {
   isEnabled: boolean;
@@ -78,7 +82,9 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
   const destCity = currentLeg ? cities[currentLeg.dest] : undefined;
   const modeStyle = currentLeg ? transitModes[currentLeg.transport] : undefined;
   const currentStatusMeta = currentLeg
-    ? LEG_STATUS_META[legStatuses?.[currentLeg.id] ?? (currentLeg.booked ? 'booked' : 'tbd')]
+    ? LEG_STATUS_META[
+        legStatuses?.[currentLeg.id] ?? resolveLegStatus(currentLeg, getLocalTodayIso())
+      ]
     : undefined;
 
   const hasPhotos = destPhotos.length > 0;
@@ -105,6 +111,12 @@ export const JourneyPlayback: React.FC<JourneyPlaybackProps> = ({
 
     if (isEnabled && wasEnabled && isMobilePhotoExpanded !== wasExpanded) {
       onLayoutHeightChangeRef.current?.();
+    }
+  }, [isEnabled, isMobilePhotoExpanded]);
+
+  useEffect(() => {
+    if (!isEnabled && isMobilePhotoExpanded) {
+      setIsMobilePhotoExpanded(false);
     }
   }, [isEnabled, isMobilePhotoExpanded]);
 

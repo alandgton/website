@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { geoGraticule, geoPath, GeoProjection } from 'd3-geo';
-import { ZoomTransform } from 'd3-zoom';
 import type { FeatureCollection, Geometry } from 'geojson';
 import {
   CityComputedStats,
@@ -39,7 +38,6 @@ interface TravelMapCanvasProps {
   svgRef: React.RefObject<SVGSVGElement>;
   cameraGroupRef: React.RefObject<SVGGElement>;
   projection: GeoProjection;
-  transform: ZoomTransform;
   zoomK: number;
   invScale: number;
   labelScaleBoost: number;
@@ -73,7 +71,6 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
   svgRef,
   cameraGroupRef,
   projection,
-  transform,
   zoomK,
   invScale,
   labelScaleBoost,
@@ -113,6 +110,7 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
   useEffect(() => {
     if (isTimelineEnabled) {
       setHoveredLegId(null);
+      tooltipRef.current?.hide();
     }
   }, [isTimelineEnabled]);
 
@@ -547,7 +545,7 @@ export const TravelMapCanvas: React.FC<TravelMapCanvasProps> = React.memo(({
         />
 
         {/* D3 Zoom/Pan Transform Container (updated directly via DOM ref during gestures for 60-120fps) */}
-        <g ref={cameraGroupRef} transform={transform.toString()}>
+        <g ref={cameraGroupRef}>
           <GeographyLayer
             spherePath={spherePath}
             countryPaths={countryPaths}

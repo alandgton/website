@@ -90,10 +90,15 @@ export function findCurrentActiveLeg(
     }
   }
 
-  for (const leg of itinerary) {
-    if (leg.startDate && todayIso >= leg.startDate && todayIso <= leg.endDate) {
-      return leg;
+  for (let i = 0; i < itinerary.length; i++) {
+    const leg = itinerary[i];
+    if (!leg.startDate || todayIso !== leg.endDate) continue;
+    const nextLeg = itinerary[i + 1];
+    // On a checkout day entering a Home-Base gap, leave active status unset so Map & Schedule agree
+    if (nextLeg && nextLeg.startDate > leg.endDate) {
+      return null;
     }
+    return leg;
   }
 
   return null;
