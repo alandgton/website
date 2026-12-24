@@ -314,7 +314,7 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
                     aria-label={`Move ${item.title} up`}
                     disabled={index === 0}
                     onClick={() => onMoveItem(index, index - 1)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
+                    className="p-2 sm:p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
                   >
                     <ChevronUp className="h-3.5 w-3.5" />
                   </button>
@@ -323,7 +323,7 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
                     aria-label={`Move ${item.title} down`}
                     disabled={index >= assignments.length - 1}
                     onClick={() => onMoveItem(index, index + 1)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
+                    className="p-2 sm:p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
                   >
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
@@ -333,7 +333,7 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
                   type="button"
                   aria-label={`Edit ${item.title}`}
                   onClick={() => onEditItem(item)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition"
+                  className="p-2 sm:p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -341,7 +341,7 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
                   type="button"
                   aria-label={`Delete ${item.title}`}
                   onClick={() => onDeleteItem(item.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-slate-800 transition"
+                  className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-slate-800 transition"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -351,11 +351,11 @@ export const LiveRankedList: React.FC<LiveRankedListProps> = ({
         );
       })}
 
-      {/* Floating Drag Indicator Pill */}
+      {/* Floating Drag Indicator Pill (pinned cleanly to top so thumb never covers it) */}
       {dragState && (
         <div
-          style={{ top: Math.max(16, Math.min(window.innerHeight - 60, dragState.pointerY - 22)) }}
-          className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 rounded-xl border border-sky-400/60 bg-slate-900/95 px-3.5 py-2 shadow-2xl backdrop-blur-md flex items-center gap-2 text-xs"
+          data-testid="drag-indicator-pill"
+          className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-50 rounded-xl border border-sky-400/60 bg-slate-900/95 px-3.5 py-2 shadow-2xl backdrop-blur-md flex items-center gap-2 text-xs max-w-[calc(100vw-2rem)]"
         >
           <span className="font-mono font-bold text-sky-300">
             #{dragState.currentIndex + 1} · {dragState.tierLabel}

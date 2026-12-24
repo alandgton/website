@@ -19,6 +19,7 @@ interface ItemModalProps {
   currentListLength: number;
   onClose: () => void;
   onSave: (values: ItemFormValues) => void;
+  onDelete?: (itemId: string) => void;
 }
 
 export const ItemModal: React.FC<ItemModalProps> = ({
@@ -27,6 +28,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   currentListLength,
   onClose,
   onSave,
+  onDelete,
 }) => {
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
@@ -134,13 +136,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       aria-label={editingItem ? 'Edit Item' : 'Add Item'}
       onClick={onClose}
       onPaste={handlePaste}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-2xl space-y-4 my-auto"
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto sm:my-auto"
       >
+        <div
+          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
+          aria-hidden="true"
+        />
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -184,7 +190,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Kyoto, Ramen in Fukuoka, Eiger Trail…"
-              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
             />
           </label>
 
@@ -196,7 +202,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="Optional notes, highlights, or description…"
-              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 resize-y"
+              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 resize-y"
             />
           </label>
 
@@ -209,7 +215,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="e.g. Kyoto"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
             <label className="block space-y-1">
@@ -219,7 +225,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
                 placeholder="e.g. Japan"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
             <label className="block space-y-1">
@@ -228,7 +234,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
               />
             </label>
           </div>
@@ -329,29 +335,44 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   }
                 }}
                 placeholder="Or paste an image URL (https://…)"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 pl-8 pr-3 py-1.5 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </div>
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isCompressing}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-xs transition disabled:opacity-50"
-          >
-            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{editingItem ? 'Save Changes' : 'Add Item'}</span>
-          </button>
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <div>
+            {editingItem && onDelete && (
+              <button
+                type="button"
+                aria-label={`Delete ${editingItem.title}`}
+                onClick={() => onDelete(editingItem.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/60 px-3 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-rose-200 transition"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-300 hover:text-white transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isCompressing}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 min-h-[44px] sm:min-h-0 text-xs transition disabled:opacity-50"
+            >
+              <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{editingItem ? 'Save Changes' : 'Add Item'}</span>
+            </button>
+          </div>
         </div>
       </form>
     </div>

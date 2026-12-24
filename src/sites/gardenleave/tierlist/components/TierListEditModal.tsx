@@ -22,6 +22,7 @@ interface TierListEditModalProps {
   currentListLength: number;
   onClose: () => void;
   onSave: (values: TierListItemFormValues) => void;
+  onDelete?: (itemId: string) => void;
 }
 
 const EXPERIENCE_TAGS = ['Activity', 'Nature', 'Food', 'Culture', 'Stay'] as const;
@@ -33,6 +34,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
   currentListLength,
   onClose,
   onSave,
+  onDelete,
 }) => {
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
@@ -130,13 +132,17 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
       aria-modal="true"
       aria-label={editingItem ? 'Edit Item' : 'Add Item'}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-2xl space-y-4 my-auto"
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto sm:my-auto"
       >
+        <div
+          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-white">
@@ -183,7 +189,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={titlePlaceholder}
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
 
@@ -194,7 +200,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 maxLength={16}
                 value={flag}
                 onChange={(e) => setFlag(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-sm text-center text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-sm text-center text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
           </div>
@@ -207,7 +213,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="Personal take, highlights, or memories…"
-              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 resize-y"
+              className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 resize-y"
             />
           </label>
 
@@ -220,7 +226,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="e.g. Kyoto"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
             <label className="block space-y-1">
@@ -231,7 +237,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
                 placeholder="e.g. Japan"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
             <label className="block space-y-1">
@@ -242,7 +248,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 placeholder="e.g. Dec 3 – Dec 7"
-                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-2.5 py-2 text-base sm:text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>
           </div>
@@ -292,7 +298,7 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                   value={image}
                   onChange={(e) => setImage(e.target.value)}
                   placeholder="/gardenleave/photos/Kyoto/01_kyoto.webp or https://…"
-                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950 pl-8 pr-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full rounded-xl border border-slate-700/90 bg-slate-950 pl-8 pr-3 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -317,30 +323,45 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-xs transition"
-          >
-            {editingItem ? (
-              <>
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Update Item</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add Item</span>
-              </>
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <div>
+            {editingItem && onDelete && (
+              <button
+                type="button"
+                aria-label={`Delete ${editingItem.title}`}
+                onClick={() => onDelete(editingItem.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/60 px-3 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-rose-200 transition"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
             )}
-          </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-300 hover:text-white transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 min-h-[44px] sm:min-h-0 text-xs transition"
+            >
+              {editingItem ? (
+                <>
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Update Item</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Add Item</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </form>
     </div>

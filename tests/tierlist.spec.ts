@@ -498,6 +498,18 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     );
     expect(overflowBoard360).toBe(false);
 
+    // Card inspection opens as a mobile bottom sheet with Prev / Next stepping
+    await page.getByTestId('tier-board-card').first().tap();
+    const firstInspect = page.getByRole('dialog', { name: 'Grindelwald' });
+    await expect(firstInspect).toBeVisible();
+    await firstInspect.getByRole('button', { name: 'Next item' }).tap();
+    const secondInspect = page.getByRole('dialog', { name: 'Kyoto' });
+    await expect(secondInspect).toBeVisible();
+    await secondInspect.getByRole('button', { name: 'Previous item' }).tap();
+    await expect(page.getByRole('dialog', { name: 'Grindelwald' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close details' }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
     await page.getByRole('button', { name: 'Ranked List' }).tap();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();
     const overflowList360 = await page.evaluate(
@@ -505,18 +517,49 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     );
     expect(overflowList360).toBe(false);
 
-    // Unlock Edit Mode on 390px mobile and verify >= 44x44px touch-safe drag handles & zero overflow
+    // Unlock Edit Mode on 390px mobile and verify sticky bottom bar, hidden inline delete,
+    // >= 16px inputs (no iOS zoom), >= 44x44px drag handles, edit-sheet delete & zero overflow
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId('edit-mode-toggle').tap();
     const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
     await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
     await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).tap();
-    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+
+    const editToolbar = page.getByTestId('edit-mode-toolbar');
+    await expect(editToolbar).toBeVisible();
+    const toolbarBox = await editToolbar.boundingBox();
+    expect(toolbarBox && toolbarBox.y + toolbarBox.height >= 840).toBe(true);
+
+    // Inline Delete buttons are hidden on mobile rows to prevent accidental taps
+    await expect(
+      page.getByTestId('live-ranked-list').getByRole('button', { name: /^Delete / })
+    ).toHaveCount(0);
 
     const firstHandle = page.getByTestId('drag-handle').first();
     await expect(firstHandle).toBeVisible();
     const handleBox = await firstHandle.boundingBox();
     expect(handleBox && handleBox.width >= 44 && handleBox.height >= 44).toBe(true);
+
+    // Add Item sheet uses >= 16px font size on mobile inputs to prevent iOS Safari zoom
+    await editToolbar.getByRole('button', { name: 'Add Item' }).tap();
+    const addDialog = page.getByRole('dialog', { name: 'Add Item' });
+    await expect(addDialog).toBeVisible();
+    for (const label of ['City', 'Notes / Description']) {
+      const fontSize = await addDialog
+        .getByLabel(label)
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(16);
+    }
+    await addDialog.getByRole('button', { name: 'Close item modal' }).tap();
+    await expect(addDialog).toHaveCount(0);
+
+    // Delete safely from inside the Edit sheet on mobile
+    await page.getByRole('button', { name: 'Edit Dubai' }).tap();
+    const editDubaiDialog = page.getByRole('dialog', { name: 'Edit Item' });
+    await expect(editDubaiDialog).toBeVisible();
+    await editDubaiDialog.getByRole('button', { name: 'Delete Dubai' }).tap();
+    await expect(editDubaiDialog).toHaveCount(0);
+    expect(await page.getByTestId('row-title').allInnerTexts()).not.toContain('Dubai');
 
     const overflowEdit390 = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth

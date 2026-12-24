@@ -60,7 +60,7 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-800 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md z-40 space-y-2.5">
+        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-800 bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md z-40 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-200">Customize Tier Labels</span>
             <button
@@ -84,7 +84,7 @@ export const TierLabelEditor: React.FC<TierLabelEditorProps> = ({
                   value={customLabels?.[idx] ?? def}
                   onChange={(e) => handleLabelChange(idx, e.target.value)}
                   placeholder={def}
-                  className="flex-1 min-w-0 rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                  className="flex-1 min-w-0 rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-base sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 />
               </label>
             ))}

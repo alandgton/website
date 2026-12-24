@@ -113,7 +113,7 @@ export const DistributionControls: React.FC<DistributionControlsProps> = ({
                   tierCount: Number(e.target.value),
                 })
               }
-              className="rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
+              className="rounded-lg border border-slate-700/90 bg-slate-950 px-2 py-1 text-base sm:text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-500"
             >
               {Array.from(
                 { length: MAX_TIER_COUNT - MIN_TIER_COUNT + 1 },

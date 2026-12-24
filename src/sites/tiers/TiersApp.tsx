@@ -561,6 +561,13 @@ export const TiersApp: React.FC = () => {
           setEditingItem(null);
         }}
         onSave={handleSaveItem}
+        onDelete={(itemId) => {
+          const title = editingItem?.title ?? 'item';
+          handleDeleteItem(itemId);
+          setIsItemModalOpen(false);
+          setEditingItem(null);
+          showToast(`Removed "${title}"`);
+        }}
       />
 
       <BulkUploadModal

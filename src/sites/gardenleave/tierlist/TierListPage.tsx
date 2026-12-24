@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Download,
   FileJson,
@@ -11,6 +13,7 @@ import {
   ListOrdered,
   Lock,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,7 +45,7 @@ import {
   getMiddleInsertIndex,
   normalizeDistributionId,
 } from '../../tiers/core/tierDistributions';
-import { RankedItem, TierAssignment, TierConfig } from '../../tiers/core/types';
+import { RankedItem, TierConfig } from '../../tiers/core/types';
 import {
   fetchCategoryRevisions,
   fetchTierLists,
@@ -170,7 +173,8 @@ export const TierListPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<ShowcaseViewMode>('board');
   const [showCurveExplorer, setShowCurveExplorer] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
-  const [inspectedEntry, setInspectedEntry] = useState<TierAssignment<RankedItem> | null>(null);
+  const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
+  const [isMobileEditMenuOpen, setIsMobileEditMenuOpen] = useState<boolean>(false);
 
   // Auth & Inline Edit Mode state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -203,6 +207,7 @@ export const TierListPage: React.FC = () => {
   );
 
   const toastTimerRef = useRef<number | null>(null);
+  const mobileEditMenuRef = useRef<HTMLDivElement>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -264,13 +269,22 @@ export const TierListPage: React.FC = () => {
   }, [anyDirty]);
 
   useEffect(() => {
-    if (!inspectedEntry) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInspectedEntry(null);
+    if (!isMobileEditMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (mobileEditMenuRef.current && !mobileEditMenuRef.current.contains(e.target as Node)) {
+        setIsMobileEditMenuOpen(false);
+      }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [inspectedEntry]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileEditMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMobileEditMenuOpen]);
 
   const activeSaved = savedStore[activeCategory];
   const activeDraft = draftStore[activeCategory];
@@ -285,12 +299,43 @@ export const TierListPage: React.FC = () => {
     [activeConfig, activeItems]
   );
 
+  const inspectedIndex = useMemo(
+    () =>
+      inspectedItemId
+        ? computed.assignments.findIndex((a) => a.item.id === inspectedItemId)
+        : -1,
+    [computed.assignments, inspectedItemId]
+  );
+  const inspectedEntry = inspectedIndex >= 0 ? computed.assignments[inspectedIndex] : null;
+
+  useEffect(() => {
+    if (!inspectedItemId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setInspectedItemId(null);
+      } else if (e.key === 'ArrowLeft' && inspectedIndex > 0) {
+        e.preventDefault();
+        setInspectedItemId(computed.assignments[inspectedIndex - 1].item.id);
+      } else if (
+        e.key === 'ArrowRight' &&
+        inspectedIndex >= 0 &&
+        inspectedIndex < computed.assignments.length - 1
+      ) {
+        e.preventDefault();
+        setInspectedItemId(computed.assignments[inspectedIndex + 1].item.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [computed.assignments, inspectedIndex, inspectedItemId]);
+
   const activeCategoryLabel =
     CATEGORY_TABS.find((t) => t.id === activeCategory)?.label ?? activeCategory;
 
   const handleSelectCategory = (nextCat: TierListCategory) => {
     setActiveCategory(nextCat);
-    setInspectedEntry(null);
+    setInspectedItemId(null);
+    setIsMobileEditMenuOpen(false);
     setHighlightItemId(null);
     setSaveError(null);
     if (typeof window !== 'undefined') {
@@ -660,7 +705,11 @@ export const TierListPage: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-14 space-y-4 flex-1">
+      <main
+        className={`w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 ${
+          isEditMode ? 'pb-28 sm:pb-14' : 'pb-14'
+        } space-y-3 sm:space-y-4 flex-1`}
+      >
         {/* Toast Banner */}
         {toastMessage && (
           <div
@@ -722,7 +771,7 @@ export const TierListPage: React.FC = () => {
           </div>
 
           {/* Right Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <div
               role="group"
               aria-label="Display mode"
@@ -730,54 +779,66 @@ export const TierListPage: React.FC = () => {
             >
               <button
                 type="button"
+                aria-label="Tier Board"
                 aria-pressed={viewMode === 'board'}
                 onClick={() => setViewMode('board')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 font-medium transition ${
                   viewMode === 'board'
                     ? 'bg-sky-500/20 text-sky-200 border border-sky-500/35'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tier Board</span>
+                <span>
+                  <span className="hidden sm:inline">Tier </span>Board
+                </span>
               </button>
               <button
                 type="button"
+                aria-label="Ranked List"
                 aria-pressed={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-2.5 py-1 font-medium transition ${
                   viewMode === 'list'
                     ? 'bg-sky-500/20 text-sky-200 border border-sky-500/35'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <ListOrdered className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Ranked List</span>
+                <span>
+                  <span className="hidden sm:inline">Ranked </span>List
+                </span>
               </button>
             </div>
 
             <button
               type="button"
+              aria-label={isEditMode ? 'Curve' : 'Explore Curves'}
               aria-expanded={showCurveExplorer}
               onClick={() => setShowCurveExplorer((open) => !open)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition ${
                 showCurveExplorer || isModifiedPreviewCurve
                   ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
                   : 'border-slate-800/90 bg-slate-900/85 text-slate-300 hover:bg-slate-800'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isEditMode ? 'Curve' : 'Explore Curves'}</span>
+              <span>
+                <span className="hidden sm:inline">{isEditMode ? '' : 'Explore '}</span>
+                {isEditMode ? 'Curve' : 'Curves'}
+              </span>
             </button>
 
             <button
               type="button"
+              aria-label="PNG"
+              title="Export Tier Board PNG"
               onClick={handleExportPng}
               disabled={isExportingPng || computed.total === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/85 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/85 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 transition"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isExportingPng ? 'Exporting…' : 'PNG'}</span>
+              <span className="hidden sm:inline">{isExportingPng ? 'Exporting…' : 'PNG'}</span>
             </button>
 
             <button
@@ -786,7 +847,7 @@ export const TierListPage: React.FC = () => {
               aria-pressed={isEditMode}
               title={isEditMode ? 'Exit Edit Mode' : 'Unlock Edit Mode'}
               onClick={handleOpenEditTrigger}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition ${
                 isEditMode
                   ? 'border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/20'
                   : 'border-slate-800/90 bg-slate-900/85 text-slate-400 hover:text-slate-100 hover:bg-slate-800'
@@ -798,20 +859,20 @@ export const TierListPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Inline Edit Mode Action Bar */}
+        {/* Edit Mode Action Bar (Sticky bottom bar on mobile, inline top bar on desktop) */}
         {isEditMode && (
           <section
             data-testid="edit-mode-toolbar"
-            className="rounded-2xl border border-sky-500/35 bg-sky-950/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+            className="fixed bottom-0 inset-x-0 z-30 border-t border-sky-500/35 bg-slate-900/95 backdrop-blur-md px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] sm:static sm:z-auto sm:rounded-2xl sm:border sm:bg-sky-950/25 sm:px-3.5 sm:py-2.5 sm:shadow-none flex items-center justify-between gap-2 sm:gap-2.5 sm:flex-wrap"
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-1 sm:flex-none sm:flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => {
                   setEditingItem(null);
                   setIsItemModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-3 py-1.5 transition"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 transition whitespace-nowrap"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Item</span>
@@ -821,30 +882,106 @@ export const TierListPage: React.FC = () => {
                 type="button"
                 disabled={!isActiveDirty || isSaving}
                 onClick={handlePersistCategory}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 transition disabled:opacity-40"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 transition disabled:opacity-40 whitespace-nowrap"
               >
                 <Save className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{isSaving ? 'Saving…' : 'Save Changes'}</span>
+                {isActiveDirty && !isSaving && (
+                  <span
+                    className="sm:hidden h-1.5 w-1.5 rounded-full bg-amber-950 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
 
               {isActiveDirty && (
                 <button
                   type="button"
                   onClick={handleDiscardCategory}
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 px-2.5 py-1.5 text-slate-300 transition"
+                  className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 px-2.5 py-1.5 text-slate-300 transition"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Discard</span>
                 </button>
               )}
 
-              <span className="font-mono text-[11px] text-slate-400">
+              <span className="hidden sm:inline font-mono text-[11px] text-slate-400">
                 v{activeSaved.version || 0}
                 {isActiveDirty ? ' · unsaved changes' : ' · synced'}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {/* Mobile overflow menu for secondary Edit actions */}
+            <div ref={mobileEditMenuRef} className="relative sm:hidden shrink-0">
+              <button
+                type="button"
+                aria-label="More edit actions"
+                aria-expanded={isMobileEditMenuOpen}
+                onClick={() => setIsMobileEditMenuOpen((open) => !open)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-slate-700/90 bg-slate-800/80 text-slate-200 hover:bg-slate-800 transition"
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {isMobileEditMenuOpen && (
+                <div className="absolute bottom-full right-0 mb-2 w-48 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-2xl backdrop-blur-md z-50 text-xs space-y-0.5">
+                  <div className="px-2.5 py-1.5 font-mono text-[11px] text-slate-400 border-b border-slate-800 mb-1">
+                    v{activeSaved.version || 0}
+                    {isActiveDirty ? ' · unsaved' : ' · synced'}
+                  </div>
+                  {isActiveDirty && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileEditMenuOpen(false);
+                        handleDiscardCategory();
+                      }}
+                      className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-amber-200 hover:bg-slate-800 transition"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Discard Changes</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileEditMenuOpen(false);
+                      handleOpenRevisions();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-slate-200 hover:bg-slate-800 transition"
+                  >
+                    <History className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    <span>History</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileEditMenuOpen(false);
+                      handleDownloadJsonBackup();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-slate-200 hover:bg-slate-800 transition"
+                  >
+                    <FileJson className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                    <span>JSON Backup</span>
+                  </button>
+                  <div className="my-1 h-px bg-slate-800" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileEditMenuOpen(false);
+                      handleLock();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-rose-200 hover:bg-slate-800 transition"
+                  >
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Lock</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Desktop secondary Edit actions */}
+            <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-xs">
               <button
                 type="button"
                 onClick={handleOpenRevisions}
@@ -897,7 +1034,7 @@ export const TierListPage: React.FC = () => {
         )}
 
         {/* Quota Summary Bar + Curve Controls */}
-        <section className="rounded-2xl border border-slate-800/90 bg-slate-900/75 p-3.5 space-y-3 backdrop-blur-md">
+        <section className="rounded-2xl border border-slate-800/90 bg-slate-900/75 p-2.5 sm:p-3.5 space-y-2 sm:space-y-3 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-slate-400">
               <span className="font-mono text-slate-200 font-semibold">
@@ -1019,7 +1156,7 @@ export const TierListPage: React.FC = () => {
                   }
                 : undefined
             }
-            onSelectItem={(entry) => setInspectedEntry(entry)}
+            onSelectItem={(entry) => setInspectedItemId(entry.item.id)}
           />
         ) : isEditMode ? (
           <LiveRankedList
@@ -1120,19 +1257,23 @@ export const TierListPage: React.FC = () => {
         )}
       </main>
 
-      {/* Lightweight Card Inspection Modal */}
+      {/* Lightweight Card Inspection Modal (Bottom Sheet on Mobile) */}
       {inspectedEntry && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={inspectedEntry.item.title}
-          onClick={() => setInspectedEntry(null)}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setInspectedItemId(null)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-2xl space-y-3"
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-4 shadow-2xl space-y-3 max-h-[88dvh] overflow-y-auto"
           >
+            <div
+              className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
+              aria-hidden="true"
+            />
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
@@ -1156,8 +1297,8 @@ export const TierListPage: React.FC = () => {
               <button
                 type="button"
                 aria-label="Close details"
-                onClick={() => setInspectedEntry(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                onClick={() => setInspectedItemId(null)}
+                className="p-2 sm:p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1190,6 +1331,38 @@ export const TierListPage: React.FC = () => {
                 </p>
               )}
             </div>
+
+            {computed.assignments.length > 1 && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/90 text-xs">
+                <button
+                  type="button"
+                  aria-label="Previous item"
+                  disabled={inspectedIndex <= 0}
+                  onClick={() =>
+                    setInspectedItemId(computed.assignments[inspectedIndex - 1].item.id)
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 min-h-[44px] sm:min-h-0 font-medium text-slate-200 disabled:opacity-35 transition"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+                <span className="font-mono text-slate-400 tabular-nums">
+                  #{inspectedEntry.rank} / {computed.total}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next item"
+                  disabled={inspectedIndex >= computed.assignments.length - 1}
+                  onClick={() =>
+                    setInspectedItemId(computed.assignments[inspectedIndex + 1].item.id)
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 min-h-[44px] sm:min-h-0 font-medium text-slate-200 disabled:opacity-35 transition"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1214,6 +1387,13 @@ export const TierListPage: React.FC = () => {
           setEditingItem(null);
         }}
         onSave={handleSaveItemForm}
+        onDelete={(itemId) => {
+          const title = editingItem?.title ?? 'item';
+          handleDeleteItem(itemId);
+          setIsItemModalOpen(false);
+          setEditingItem(null);
+          showToast(`Removed "${title}" (unsaved)`);
+        }}
       />
 
       {/* D1 Revision History Modal */}

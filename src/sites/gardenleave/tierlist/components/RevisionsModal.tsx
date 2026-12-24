@@ -53,12 +53,16 @@ export const RevisionsModal: React.FC<RevisionsModalProps> = ({
       aria-modal="true"
       aria-label={`${categoryLabel} Revision History`}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-2xl space-y-3 max-h-[80dvh] flex flex-col"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-3 max-h-[85dvh] flex flex-col"
       >
+        <div
+          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80 shrink-0"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-sky-400 shrink-0" aria-hidden="true" />

@@ -51,13 +51,17 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
       aria-modal="true"
       aria-label="Unlock Edit Mode"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl space-y-4"
+        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-800 bg-slate-900 px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl space-y-4"
       >
+        <div
+          className="sm:hidden mx-auto h-1 w-10 rounded-full bg-slate-700/80"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-400 shrink-0">
@@ -112,7 +116,7 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             placeholder="Enter admin passphrase…"
-            className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
           />
         </label>
 
@@ -120,14 +124,14 @@ export const UnlockModal: React.FC<UnlockModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition"
+            className="rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-300 hover:text-white transition"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSubmitting || !passphrase.trim()}
-            className="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-xs transition disabled:opacity-50"
+            className="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 min-h-[44px] sm:min-h-0 text-xs transition disabled:opacity-50"
           >
             {isSubmitting ? 'Unlocking…' : 'Unlock'}
           </button>

@@ -128,7 +128,7 @@ export function TierBoard<T extends RankedItem>({
                               aria-label={`Move ${item.title} higher`}
                               disabled={index === 0}
                               onClick={() => onMoveItem(index, index - 1)}
-                              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
+                              className="p-2 sm:p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
                             >
                               <ChevronLeft className="h-3.5 w-3.5" />
                             </button>
@@ -137,7 +137,7 @@ export function TierBoard<T extends RankedItem>({
                               aria-label={`Move ${item.title} lower`}
                               disabled={index >= totalItems - 1}
                               onClick={() => onMoveItem(index, index + 1)}
-                              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
+                              className="p-2 sm:p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 transition"
                             >
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
@@ -148,7 +148,7 @@ export function TierBoard<T extends RankedItem>({
                             type="button"
                             aria-label={`Edit ${item.title}`}
                             onClick={() => onEditItem(item)}
-                            className="p-1 rounded-md text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition"
+                            className="p-2 sm:p-1 rounded-md text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition"
                           >
                             <Pencil className="h-3 w-3" />
                           </button>
