@@ -36,7 +36,7 @@ export function TierBoard<T extends RankedItem>({
           {/* Colored Tier Rail */}
           <div
             className={`w-14 sm:w-20 shrink-0 flex flex-col items-center justify-center px-1.5 py-2 text-center select-none ${bucket.style.railBg} ${bucket.style.railText}`}
-            title={`Tier ${bucket.label} (${bucket.count} items, ${bucket.percentage}%)`}
+            title={`Tier ${bucket.label} (${bucket.count} items)`}
           >
             <span className="font-bold text-base sm:text-lg leading-tight break-words max-w-full">
               {bucket.label}

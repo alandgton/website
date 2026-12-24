@@ -326,6 +326,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
       'true'
     );
     await expect(page.getByTestId('tier-board')).toBeVisible();
+    await expect(page.getByTestId('quota-strip')).not.toContainText('%');
     await expect(page.getByTestId('tier-board-card')).toHaveCount(store.cities.items.length);
     await expect(page.getByTestId('upcoming-bench')).toHaveCount(0);
 
@@ -394,8 +395,11 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     // Add Item inserts at median (N=5 -> index 2, rank #3)
     await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Add Item' }).click();
     const addDialog = page.getByRole('dialog', { name: 'Add Item' });
+    const flagInput = addDialog.getByLabel('Flag / Emoji');
+    await expect(flagInput).toHaveValue('');
+    expect(await flagInput.getAttribute('placeholder')).toBeFalsy();
     await addDialog.getByLabel(/Title/).fill('Lisbon');
-    await addDialog.getByLabel('Flag / Emoji').fill('🇵🇹');
+    await flagInput.fill('🇵🇹');
     await addDialog.getByLabel('Country').fill('Portugal');
     await addDialog.getByLabel('Notes / Description').fill('Sunny hills and trams.');
     await addDialog.getByRole('button', { name: 'Add Item' }).click();

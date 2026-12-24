@@ -36,7 +36,7 @@ async function readQuotaSum(page: Page): Promise<number> {
     .locator('[data-testid^="quota-item-"]')
     .allInnerTexts();
   return texts.reduce((sum, text) => {
-    const match = /:\s*(\d+)\s*\(/.exec(text);
+    const match = /:\s*(\d+)\s*$/.exec(text);
     return sum + (match ? Number(match[1]) : 0);
   }, 0);
 }
@@ -160,6 +160,7 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Desktop (1280x800)', (
     await page.goto('/tiers/');
 
     await page.getByRole('button', { name: 'Load Sample Items' }).click();
+    await expect(page.getByTestId('quota-strip')).not.toContainText('%');
     const initialTitles = await readOrderedTitles(page);
     const total = initialTitles.length;
     expect(total).toBeGreaterThanOrEqual(10);

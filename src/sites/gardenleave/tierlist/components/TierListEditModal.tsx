@@ -194,7 +194,6 @@ export const TierListEditModal: React.FC<TierListEditModalProps> = ({
                 maxLength={16}
                 value={flag}
                 onChange={(e) => setFlag(e.target.value)}
-                placeholder={category === 'experiences' ? '🚴' : '🇯🇵'}
                 className="w-full rounded-xl border border-slate-700/90 bg-slate-950 px-3 py-2 text-sm text-center text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </label>

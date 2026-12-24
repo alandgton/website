@@ -13,7 +13,7 @@ interface QuotaStripProps {
 }
 
 /**
- * Compact proportional tier bar + live per-tier quota counts & percentages.
+ * Compact proportional tier bar + live per-tier quota counts.
  */
 export const QuotaStrip: React.FC<QuotaStripProps> = ({ buckets, total }) => {
   return (
@@ -27,7 +27,7 @@ export const QuotaStrip: React.FC<QuotaStripProps> = ({ buckets, total }) => {
                 width: `${(b.count / total) * 100}%`,
                 backgroundColor: b.style.hex,
               }}
-              title={`${b.label}: ${b.count} (${b.percentage}%)`}
+              title={`${b.label}: ${b.count}`}
             />
           ) : null
         )}
@@ -45,9 +45,7 @@ export const QuotaStrip: React.FC<QuotaStripProps> = ({ buckets, total }) => {
               aria-hidden="true"
             />
             <span className="text-slate-200 font-semibold">{b.label}:</span>
-            <span>
-              {b.count} ({b.percentage}%)
-            </span>
+            <span>{b.count}</span>
           </span>
         ))}
       </div>
