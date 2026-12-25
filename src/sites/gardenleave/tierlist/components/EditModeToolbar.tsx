@@ -11,7 +11,6 @@ import {
 import { useDismissablePopover } from '../../../shared/hooks';
 
 interface EditModeToolbarProps {
-  version: number;
   isDirty: boolean;
   isSaving: boolean;
   onAddItem: () => void;
@@ -36,7 +35,6 @@ interface SecondaryAction {
 }
 
 export const EditModeToolbar: React.FC<EditModeToolbarProps> = ({
-  version,
   isDirty,
   isSaving,
   onAddItem,
@@ -142,8 +140,7 @@ export const EditModeToolbar: React.FC<EditModeToolbarProps> = ({
         )}
 
         <span className="hidden sm:inline font-mono text-[11px] text-slate-400">
-          v{version || 0}
-          {isDirty ? ' · unsaved changes' : ' · synced'}
+          {isDirty ? 'Unsaved changes' : 'Synced'}
         </span>
       </div>
 
@@ -162,8 +159,7 @@ export const EditModeToolbar: React.FC<EditModeToolbarProps> = ({
         {isMobileMenuOpen && (
           <div className="absolute bottom-full right-0 mb-2 w-48 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-2xl backdrop-blur-md z-50 text-xs space-y-0.5">
             <div className="px-2.5 py-1.5 font-mono text-[11px] text-slate-400 border-b border-slate-800 mb-1">
-              v{version || 0}
-              {isDirty ? ' · unsaved' : ' · synced'}
+              {isDirty ? 'Unsaved' : 'Synced'}
             </div>
             {visibleSecondary.map((action) => {
               const Icon = action.icon;

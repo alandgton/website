@@ -385,6 +385,8 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(unlockDialog).toHaveCount(0);
     await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+    await expect(page.getByTestId('edit-mode-toolbar')).toContainText('Synced');
+    await expect(page.getByTestId('edit-mode-toolbar')).not.toContainText(/\bv\d+\b/);
     await expect(page.getByTestId('live-ranked-list')).toBeVisible();
 
     // Add Item inserts at median (N=5 -> index 2, rank #3)
@@ -418,10 +420,13 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
 
     const titlesBeforeSave = await page.getByTestId('row-title').allInnerTexts();
     expect(titlesBeforeSave).toEqual(['Grindelwald', 'Lisbon (Alfama)', 'Kyoto', 'Tokyo', 'Vienna']);
+    await expect(page.getByTestId('edit-mode-toolbar')).toContainText('Unsaved changes');
+    await expect(page.getByTestId('edit-mode-toolbar')).not.toContainText(/\bv\d+\b/);
 
-    // Save Changes to D1 (bumps version to v2)
+    // Save Changes to D1 (bumps internal version without surfacing vX text in UI)
     await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'Save Changes' }).click();
-    await expect(page.getByTestId('status-toast')).toContainText('Saved Cities to D1 (v2)');
+    await expect(page.getByTestId('status-toast')).toContainText('Saved Cities to D1');
+    await expect(page.getByTestId('status-toast')).not.toContainText(/\bv\d+\b/);
 
     // Reload page and confirm persisted changes survive reload
     await page.reload();
@@ -435,12 +440,14 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.getByTestId('edit-mode-toolbar').getByRole('button', { name: 'History' }).click();
     const historyDialog = page.getByRole('dialog', { name: /Cities Revision History/ });
     await expect(historyDialog).toBeVisible();
-    await expect(historyDialog).toContainText('v2');
-    await expect(historyDialog).toContainText('v1');
+    await expect(historyDialog.getByRole('button', { name: 'Load' })).toHaveCount(2);
+    await expect(historyDialog).not.toContainText(/\bv\d+\b/);
 
-    // Restore v1 into draft
+    // Restore older snapshot into draft
     await historyDialog.getByRole('button', { name: 'Load' }).last().click();
     await expect(historyDialog).toHaveCount(0);
+    await expect(page.getByTestId('status-toast')).toContainText('Loaded snapshot into draft');
+    await expect(page.getByTestId('status-toast')).not.toContainText(/\bv\d+\b/);
     expect(await page.getByTestId('row-title').allInnerTexts()).toContain('Dubai');
 
     // Lock returns to clean public view
@@ -567,6 +574,12 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     await expect(editToolbar).toBeVisible();
     const toolbarBox = await editToolbar.boundingBox();
     expect(toolbarBox && toolbarBox.y + toolbarBox.height >= 840).toBe(true);
+
+    // Mobile overflow menu shows sync status without vX version prefix
+    await editToolbar.getByRole('button', { name: 'More edit actions' }).tap();
+    await expect(editToolbar).toContainText('Synced');
+    await expect(editToolbar).not.toContainText(/\bv\d+\b/);
+    await editToolbar.getByRole('button', { name: 'More edit actions' }).tap();
 
     // Inline Delete buttons are hidden on mobile rows to prevent accidental taps
     await expect(

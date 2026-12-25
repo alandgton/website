@@ -79,11 +79,8 @@ export const RevisionsModal: React.FC<RevisionsModalProps> = ({
               className="rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2.5 flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono font-semibold text-sky-300">v{rev.version}</span>
-                  <span className="text-slate-400 font-mono">
-                    {formatTimestamp(rev.createdAt)}
-                  </span>
+                <div className="text-xs font-mono font-semibold text-slate-200">
+                  {formatTimestamp(rev.createdAt)}
                 </div>
                 <div className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
                   {rev.items.length} items ·{' '}

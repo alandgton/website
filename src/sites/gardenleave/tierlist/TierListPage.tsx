@@ -461,7 +461,7 @@ export const TierListPage: React.FC = () => {
         [targetCategory]: cloneTierConfig(committed.tierConfig),
       }));
       setHighlightItemId(null);
-      showToast(`Saved ${targetLabel} to D1 (v${res.version})`);
+      showToast(`Saved ${targetLabel} to D1`);
     } catch (err) {
       if (err instanceof TierListApiError && err.status === 401) {
         setIsAuthenticated(false);
@@ -507,7 +507,7 @@ export const TierListPage: React.FC = () => {
       },
     }));
     setIsRevisionsOpen(false);
-    showToast(`Loaded v${rev.version} into draft — click Save Changes to publish`);
+    showToast('Loaded snapshot into draft — click Save Changes to publish');
   };
 
   const handleDownloadJsonBackup = () => {
@@ -749,7 +749,6 @@ export const TierListPage: React.FC = () => {
 
         {isEditMode && (
           <EditModeToolbar
-            version={activeSaved.version}
             isDirty={isActiveDirty}
             isSaving={isSaving}
             onAddItem={() => {
