@@ -1,5 +1,8 @@
 export type DistributionId = 'normal' | 'uniform' | 'pyramid';
 
+export const EXPERIENCE_TAGS = ['Activity', 'Nature', 'Food', 'Culture', 'Stay'] as const;
+export type ExperienceTag = (typeof EXPERIENCE_TAGS)[number];
+
 export interface RankedItem {
   id: string;
   title: string;

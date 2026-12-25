@@ -131,6 +131,40 @@ function createInitialMockStore(): Record<TierListCategory, TierListCategoryData
           details: 'Freshly carved cuts in clear savory bone broth.',
           createdAt: 2,
         },
+        {
+          id: 'exp-eiger-trail',
+          title: 'Hiking the Eiger Trail',
+          city: 'Grindelwald',
+          country: 'Switzerland',
+          date: '2026-09-06',
+          tag: 'Nature',
+          flag: '🏔️',
+          subtitle: 'Nature',
+          details: 'Traverse right beneath the north face of the Eiger.',
+          createdAt: 3,
+        },
+        {
+          id: 'exp-fukuoka-ramen',
+          title: 'Late-Night Yatai Tonkotsu Ramen',
+          city: 'Fukuoka',
+          country: 'Japan',
+          date: '2026-11-29',
+          tag: 'Food',
+          flag: '🍜',
+          subtitle: 'Food',
+          details: 'Steaming counter-side bowls along the Nakasu river.',
+          createdAt: 4,
+        },
+        {
+          id: 'exp-kyoto-morning-walk',
+          title: 'Dawn Walk Through Higashiyama',
+          city: 'Kyoto',
+          country: 'Japan',
+          date: '2026-12-04',
+          flag: '⛩️',
+          details: 'Quiet stone alleys before the crowds arrive.',
+          createdAt: 5,
+        },
       ],
     },
   };
@@ -511,6 +545,110 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     );
     expect(unexpectedErrors).toEqual([]);
   });
+
+  test('filters Experiences by single-select tag pills, re-tiers subset, syncs URL, and clears in Edit Mode', async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+    const { store } = await mockTierListApi(page);
+
+    await page.goto('/gardenleave/tierlist/');
+    await expect(page.getByTestId('tier-board')).toBeVisible();
+
+    // Filter bar is hidden on Cities and Countries tabs
+    await expect(page.getByTestId('experience-tag-filter')).toHaveCount(0);
+    await page.getByRole('tab', { name: /Countries/ }).click();
+    await expect(page.getByTestId('experience-tag-filter')).toHaveCount(0);
+
+    // Switch to Experiences -> tag filter bar appears with All + present presets + Untagged
+    await page.getByRole('tab', { name: /Experiences/ }).click();
+    const filterBar = page.getByTestId('experience-tag-filter');
+    await expect(filterBar).toBeVisible();
+    await expect(filterBar.getByRole('button', { name: /^All/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(filterBar.getByRole('button', { name: /^Food/ })).toContainText('2');
+    await expect(filterBar.getByRole('button', { name: /^Untagged/ })).toContainText('1');
+    await expect(filterBar.getByRole('button', { name: /^Stay/ })).toHaveCount(0);
+
+    // Global ranks before filtering: Chaozhou is #2, Fukuoka Ramen is #4
+    await expect(
+      page.locator('[data-testid="tier-board-card"][data-item-id="exp-chaozhou-hotpot"]')
+    ).toHaveAttribute('data-rank', '2');
+    await expect(
+      page.locator('[data-testid="tier-board-card"][data-item-id="exp-fukuoka-ramen"]')
+    ).toHaveAttribute('data-rank', '4');
+
+    // Select Food -> re-tiered subset of 2 items (#1 and #2) + URL synced
+    await filterBar.getByRole('button', { name: /^Food/ }).click();
+    await expect(filterBar.getByRole('button', { name: /^Food/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page).toHaveURL(/tab=experiences&tag=Food/);
+    await expect(page.getByText(`2 of ${store.experiences.items.length} ranked`)).toBeVisible();
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(2);
+    await expect(
+      page.locator('[data-testid="tier-board-card"][data-item-id="exp-chaozhou-hotpot"]')
+    ).toHaveAttribute('data-rank', '1');
+    await expect(
+      page.locator('[data-testid="tier-board-card"][data-item-id="exp-fukuoka-ramen"]')
+    ).toHaveAttribute('data-rank', '2');
+
+    // Inspecting a filtered card steps strictly within the re-tiered subset
+    await page.getByTestId('tier-board-card').first().click();
+    const inspectDialog = page.getByRole('dialog', { name: 'Chaozhou Hand-Cut Beef Hotpot' });
+    await expect(inspectDialog).toBeVisible();
+    await expect(inspectDialog).toContainText('Rank #1 of 2 · Food');
+    await inspectDialog.getByRole('button', { name: 'Next item' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Late-Night Yatai Tonkotsu Ramen' })
+    ).toContainText('Rank #2 of 2 · Food');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Ranked List view also reflects the re-tiered Food subset
+    await page.getByRole('button', { name: 'Ranked List' }).click();
+    await expect(page.getByTestId('showcase-list-row')).toHaveCount(2);
+    await expect(page.getByTestId('showcase-list-row').nth(0)).toHaveAttribute('data-rank', '1');
+    await expect(page.getByTestId('showcase-list-row').nth(1)).toHaveAttribute('data-rank', '2');
+
+    // Clicking the active tag pill again toggles back to All
+    await filterBar.getByRole('button', { name: /^Food/ }).click();
+    await expect(filterBar.getByRole('button', { name: /^All/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.getByTestId('showcase-list-row')).toHaveCount(
+      store.experiences.items.length
+    );
+    expect(new URL(page.url()).searchParams.get('tag')).toBeNull();
+
+    // Direct navigation with case-insensitive ?tab=experiences&tag=food hydrates cleanly
+    await page.goto('/gardenleave/tierlist/?tab=experiences&tag=food');
+    await expect(page.getByTestId('tier-board-card')).toHaveCount(2);
+    await expect(page).toHaveURL(/tab=experiences&tag=Food/);
+
+    // Unlocking Edit Mode hides & clears the filter so the full global list is edited
+    await page.getByTestId('edit-mode-toggle').click();
+    const unlockDialog = page.getByRole('dialog', { name: 'Unlock Edit Mode' });
+    await unlockDialog.getByLabel('Passphrase').fill(TEST_PASSPHRASE);
+    await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await expect(page.getByTestId('edit-mode-toolbar')).toBeVisible();
+    await expect(page.getByTestId('experience-tag-filter')).toHaveCount(0);
+    await expect(page.getByTestId('ranked-list-row')).toHaveCount(store.experiences.items.length);
+    expect(new URL(page.url()).searchParams.get('tag')).toBeNull();
+
+    // Exiting Edit Mode restores the filter bar reset to All
+    await page.getByTestId('edit-mode-toggle').click();
+    await expect(page.getByTestId('experience-tag-filter')).toBeVisible();
+    await expect(
+      page.getByTestId('experience-tag-filter').getByRole('button', { name: /^All/ })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x740 & 390x844)', () => {
@@ -558,6 +696,16 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     await page.getByRole('button', { name: 'Ranked List' }).tap();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();
     await expectNoHorizontalOverflow(page);
+
+    // Experiences tag filter bar fits cleanly at 360px with zero horizontal overflow
+    await page.getByRole('tab', { name: /Experiences/ }).tap();
+    const mobileTagBar = page.getByTestId('experience-tag-filter');
+    await expect(mobileTagBar).toBeVisible();
+    await mobileTagBar.getByRole('button', { name: /^Food/ }).tap();
+    await expect(page.getByTestId('showcase-list-row')).toHaveCount(2);
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole('tab', { name: /Cities/ }).tap();
+    await expect(page.getByTestId('experience-tag-filter')).toHaveCount(0);
 
     // Unlock Edit Mode on 360px first and verify zero horizontal overflow
     await page.getByTestId('edit-mode-toggle').tap();

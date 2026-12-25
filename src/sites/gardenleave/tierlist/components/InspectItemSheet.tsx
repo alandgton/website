@@ -6,6 +6,7 @@ import { RankedItem, TierAssignment } from '../../../tiers/core/types';
 interface InspectItemSheetProps {
   assignments: readonly TierAssignment<RankedItem>[];
   inspectedIndex: number;
+  contextLabel?: string | null;
   disableKeyboardNav: boolean;
   onSelectId: (id: string | null) => void;
 }
@@ -13,6 +14,7 @@ interface InspectItemSheetProps {
 export const InspectItemSheet: React.FC<InspectItemSheetProps> = ({
   assignments,
   inspectedIndex,
+  contextLabel = null,
   disableKeyboardNav,
   onSelectId,
 }) => {
@@ -68,6 +70,7 @@ export const InspectItemSheet: React.FC<InspectItemSheetProps> = ({
             </h3>
             <p className="text-xs font-mono text-slate-400">
               Rank #{entry.rank} of {total}
+              {contextLabel ? ` · ${contextLabel}` : ''}
               {entry.item.date ? ` · ${entry.item.date}` : ''}
             </p>
           </div>

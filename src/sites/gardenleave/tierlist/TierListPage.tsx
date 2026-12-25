@@ -47,6 +47,7 @@ import {
 import { EditModeToolbar } from './components/EditModeToolbar';
 import { InspectItemSheet } from './components/InspectItemSheet';
 import { RevisionsModal } from './components/RevisionsModal';
+import { TagFilterBar } from './components/TagFilterBar';
 import { UnlockModal } from './components/UnlockModal';
 import {
   categoriesEqual,
@@ -56,7 +57,13 @@ import {
   cloneTierConfig,
   configsEqual,
   createEmptyStore,
+  deriveExperienceTagOptions,
+  matchesExperienceTag,
   readInitialCategory,
+  readInitialTag,
+  resolveExperienceTagFilter,
+  slugifyTagForFilename,
+  UNTAGGED_TAG_FILTER,
 } from './storeUtils';
 import {
   DEFAULT_CATEGORY_CONFIGS,
@@ -79,6 +86,9 @@ export const TierListPage: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<TierListCategory>(readInitialCategory);
+  const [selectedTag, setSelectedTag] = useState<string | null>(() =>
+    readInitialTag(readInitialCategory())
+  );
   const [viewMode, setViewMode] = useState<ShowcaseViewMode>('board');
   const [showCurveExplorer, setShowCurveExplorer] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
@@ -168,10 +178,74 @@ export const TierListPage: React.FC = () => {
     !isEditMode && !configsEqual(activeConfig, activeSaved.tierConfig);
   const isActiveDirty = isEditMode && dirtyByCategory[activeCategory];
 
-  const computed = useMemo(
-    () => assignItemsToTiers(activeItems, activeConfig),
-    [activeConfig, activeItems]
+  const experienceTagOptions = useMemo(
+    () =>
+      activeCategory === 'experiences' && !isEditMode
+        ? deriveExperienceTagOptions(activeSaved.items)
+        : [],
+    [activeCategory, activeSaved.items, isEditMode]
   );
+
+  const activeTagOption = useMemo(() => {
+    if (activeCategory !== 'experiences' || isEditMode || !selectedTag) return null;
+    const resolved = resolveExperienceTagFilter(selectedTag, experienceTagOptions);
+    if (!resolved) return null;
+    return experienceTagOptions.find((opt) => opt.value === resolved) ?? null;
+  }, [activeCategory, experienceTagOptions, isEditMode, selectedTag]);
+
+  const effectiveTag = activeTagOption?.value ?? null;
+  const activeTagLabel = activeTagOption?.label ?? null;
+
+  const visibleItems = useMemo(
+    () =>
+      effectiveTag
+        ? activeItems.filter((item) => matchesExperienceTag(item, effectiveTag))
+        : activeItems,
+    [activeItems, effectiveTag]
+  );
+
+  const computed = useMemo(
+    () => assignItemsToTiers(visibleItems, activeConfig),
+    [activeConfig, visibleItems]
+  );
+
+  const syncUrlState = useCallback((nextCat: TierListCategory, nextTag: string | null) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (nextCat === 'cities') {
+      url.searchParams.delete('tab');
+    } else {
+      url.searchParams.set('tab', nextCat);
+    }
+    if (nextCat === 'experiences' && nextTag) {
+      url.searchParams.set('tag', nextTag === UNTAGGED_TAG_FILTER ? 'untagged' : nextTag);
+    } else {
+      url.searchParams.delete('tag');
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || loadError || !selectedTag) return;
+    if (activeCategory !== 'experiences' || isEditMode) {
+      setSelectedTag(null);
+      syncUrlState(activeCategory, null);
+      return;
+    }
+    const resolved = resolveExperienceTagFilter(selectedTag, experienceTagOptions);
+    if (resolved !== selectedTag) {
+      setSelectedTag(resolved);
+      syncUrlState(activeCategory, resolved);
+    }
+  }, [
+    activeCategory,
+    experienceTagOptions,
+    isEditMode,
+    isLoading,
+    loadError,
+    selectedTag,
+    syncUrlState,
+  ]);
 
   const inspectedIndex = useMemo(
     () =>
@@ -192,18 +266,17 @@ export const TierListPage: React.FC = () => {
 
   const handleSelectCategory = (nextCat: TierListCategory) => {
     setActiveCategory(nextCat);
+    setSelectedTag(null);
     setInspectedItemId(null);
     setHighlightItemId(null);
     setSaveError(null);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (nextCat === 'cities') {
-        url.searchParams.delete('tab');
-      } else {
-        url.searchParams.set('tab', nextCat);
-      }
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-    }
+    syncUrlState(nextCat, null);
+  };
+
+  const handleSelectTag = (nextTag: string | null) => {
+    setSelectedTag(nextTag);
+    setInspectedItemId(null);
+    syncUrlState(activeCategory, nextTag);
   };
 
   const handleUpdateConfig = (next: TierConfig) => {
@@ -233,6 +306,8 @@ export const TierListPage: React.FC = () => {
       if (!anyDirty) {
         setDraftStore(cloneStore(savedStore));
       }
+      setSelectedTag(null);
+      syncUrlState(activeCategory, null);
       setIsEditMode(true);
       setViewMode('list');
       return;
@@ -265,6 +340,8 @@ export const TierListPage: React.FC = () => {
         countries: cloneTierConfig(nextSaved.countries.tierConfig),
         experiences: cloneTierConfig(nextSaved.experiences.tierConfig),
       });
+      setSelectedTag(null);
+      syncUrlState(activeCategory, null);
       setIsEditMode(true);
       setViewMode('list');
       showToast('Edit Mode unlocked');
@@ -511,7 +588,8 @@ export const TierListPage: React.FC = () => {
   };
 
   const handleDownloadJsonBackup = () => {
-    const content = exportAssignmentsToJson(computed.assignments, activeConfig);
+    const fullComputed = assignItemsToTiers(activeItems, activeConfig);
+    const content = exportAssignmentsToJson(fullComputed.assignments, activeConfig);
     triggerTextDownload(
       content,
       `garden-leave-${activeCategory}-v${activeSaved.version || 0}.json`,
@@ -525,10 +603,17 @@ export const TierListPage: React.FC = () => {
     setIsExportingPng(true);
     try {
       const distLabel = (DISTRIBUTION_META[activeConfig.distribution] ?? DISTRIBUTION_META.normal).label;
+      const titleSuffix = activeTagLabel ? ` (${activeTagLabel})` : '';
+      const countSummary = activeTagLabel
+        ? `${computed.total} of ${activeItems.length} ranked`
+        : `${computed.total} ranked`;
+      const filenameSlug = activeTagLabel
+        ? `${activeCategory}-${slugifyTagForFilename(activeTagLabel)}`
+        : activeCategory;
       await exportTierBoardPng({
-        title: `Garden Leave · ${activeCategoryLabel} Tier List`,
-        subtitle: `${computed.total} ranked · ${distLabel} curve (${activeConfig.tierCount} tiers)`,
-        filename: `garden-leave-${activeCategory}-tierlist.png`,
+        title: `Garden Leave · ${activeCategoryLabel}${titleSuffix} Tier List`,
+        subtitle: `${countSummary} · ${distLabel} curve (${activeConfig.tierCount} tiers)`,
+        filename: `garden-leave-${filenameSlug}-tierlist.png`,
         buckets: computed.buckets,
         showMeta: activeCategory === 'experiences',
         watermark: 'alanton.at',
@@ -747,6 +832,19 @@ export const TierListPage: React.FC = () => {
           </div>
         </section>
 
+        {!isLoading &&
+          !loadError &&
+          activeCategory === 'experiences' &&
+          !isEditMode &&
+          experienceTagOptions.length > 0 && (
+            <TagFilterBar
+              options={experienceTagOptions}
+              selectedTag={effectiveTag}
+              totalCount={activeItems.length}
+              onSelectTag={handleSelectTag}
+            />
+          )}
+
         {isEditMode && (
           <EditModeToolbar
             isDirty={isActiveDirty}
@@ -792,7 +890,16 @@ export const TierListPage: React.FC = () => {
               <span>·</span>
               <span className="font-mono">{activeConfig.tierCount} tiers</span>
               <span>·</span>
-              <span className="font-mono">{computed.total} ranked</span>
+              <span className="font-mono">
+                {activeTagLabel
+                  ? `${computed.total} of ${activeItems.length} ranked`
+                  : `${computed.total} ranked`}
+              </span>
+              {activeTagLabel && (
+                <span className="rounded-md bg-sky-500/15 border border-sky-400/35 px-1.5 py-0.5 text-[11px] text-sky-200 font-mono">
+                  {activeTagLabel}
+                </span>
+              )}
               {isModifiedPreviewCurve && (
                 <span className="rounded-md bg-amber-500/15 border border-amber-400/35 px-1.5 py-0.5 text-[11px] text-amber-200 font-mono">
                   Previewing custom curve
@@ -875,7 +982,20 @@ export const TierListPage: React.FC = () => {
                 ? 'Click Add Item above to create your first entry.'
                 : 'Unlock Edit Mode to add and rank items.'}
             </p>
-            {isEditMode && (
+            {!isLoading &&
+          !loadError &&
+          activeCategory === 'experiences' &&
+          !isEditMode &&
+          experienceTagOptions.length > 0 && (
+            <TagFilterBar
+              options={experienceTagOptions}
+              selectedTag={effectiveTag}
+              totalCount={activeItems.length}
+              onSelectTag={handleSelectTag}
+            />
+          )}
+
+        {isEditMode && (
               <button
                 type="button"
                 onClick={() => {
@@ -928,6 +1048,7 @@ export const TierListPage: React.FC = () => {
       <InspectItemSheet
         assignments={computed.assignments}
         inspectedIndex={inspectedIndex}
+        contextLabel={activeTagLabel}
         disableKeyboardNav={isItemModalOpen || isUnlockOpen || isRevisionsOpen}
         onSelectId={setInspectedItemId}
       />

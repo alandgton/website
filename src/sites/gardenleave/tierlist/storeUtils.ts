@@ -1,7 +1,7 @@
 import React from 'react';
 import { Globe, MapPin, Sparkles } from 'lucide-react';
 import { normalizeDistributionId } from '../../tiers/core/tierDistributions';
-import { RankedItem, TierConfig } from '../../tiers/core/types';
+import { EXPERIENCE_TAGS, RankedItem, TierConfig } from '../../tiers/core/types';
 import {
   DEFAULT_CATEGORY_CONFIGS,
   TierListCategory,
@@ -112,6 +112,89 @@ export function categoriesEqual(a: TierListCategoryData, b: TierListCategoryData
   return itemsEqual(a.items, b.items);
 }
 
+export const UNTAGGED_TAG_FILTER = '__untagged__';
+
+export interface ExperienceTagOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export function deriveExperienceTagOptions(items: readonly RankedItem[]): ExperienceTagOption[] {
+  const counts = new Map<string, number>();
+  let untaggedCount = 0;
+
+  for (const item of items) {
+    const normalized = item.tag?.trim() ?? '';
+    if (normalized) {
+      counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+    } else {
+      untaggedCount += 1;
+    }
+  }
+
+  if (counts.size === 0) {
+    return [];
+  }
+
+  const options: ExperienceTagOption[] = [];
+  const added = new Set<string>();
+
+  for (const preset of EXPERIENCE_TAGS) {
+    const count = counts.get(preset);
+    if (count) {
+      options.push({ value: preset, label: preset, count });
+      added.add(preset);
+    }
+  }
+
+  const customTags = Array.from(counts.keys())
+    .filter((tag) => !added.has(tag))
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+
+  for (const custom of customTags) {
+    options.push({ value: custom, label: custom, count: counts.get(custom) ?? 0 });
+  }
+
+  if (untaggedCount > 0) {
+    options.push({ value: UNTAGGED_TAG_FILTER, label: 'Untagged', count: untaggedCount });
+  }
+
+  return options;
+}
+
+export function matchesExperienceTag(item: RankedItem, selectedTag: string | null): boolean {
+  if (!selectedTag) return true;
+  const normalized = item.tag?.trim() ?? '';
+  if (selectedTag === UNTAGGED_TAG_FILTER) {
+    return normalized.length === 0;
+  }
+  return normalized === selectedTag;
+}
+
+export function resolveExperienceTagFilter(
+  candidate: string | null,
+  options: readonly ExperienceTagOption[]
+): string | null {
+  if (!candidate || options.length === 0) return null;
+  const trimmed = candidate.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  const match = options.find(
+    (opt) => opt.value.toLowerCase() === lower || opt.label.toLowerCase() === lower
+  );
+  return match ? match.value : null;
+}
+
+export function slugifyTagForFilename(label: string): string {
+  const slug = label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'filtered';
+}
+
 export function readInitialCategory(): TierListCategory {
   if (typeof window === 'undefined') return 'cities';
   const param = new URLSearchParams(window.location.search).get('tab')?.trim().toLowerCase();
@@ -119,4 +202,10 @@ export function readInitialCategory(): TierListCategory {
     return param;
   }
   return 'cities';
+}
+
+export function readInitialTag(initialCategory: TierListCategory): string | null {
+  if (typeof window === 'undefined' || initialCategory !== 'experiences') return null;
+  const param = new URLSearchParams(window.location.search).get('tag')?.trim();
+  return param || null;
 }

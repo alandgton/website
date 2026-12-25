@@ -3,7 +3,7 @@ import { ImagePlus, Link as LinkIcon, Plus, Save, Trash2, Upload, X } from 'luci
 import { BottomSheetModal } from '../../shared/BottomSheetModal';
 import { compressImageFile } from './imageUtils';
 import { getMiddleInsertIndex } from './tierDistributions';
-import { RankedItem } from './types';
+import { EXPERIENCE_TAGS, RankedItem } from './types';
 
 export type ItemFormCategory = 'cities' | 'countries' | 'experiences';
 
@@ -29,8 +29,6 @@ interface ItemFormModalProps {
   onSave: (values: ItemFormValues) => void;
   onDelete?: (itemId: string) => void;
 }
-
-const EXPERIENCE_TAGS = ['Activity', 'Nature', 'Food', 'Culture', 'Stay'] as const;
 
 export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   isOpen,
