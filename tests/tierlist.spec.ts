@@ -113,9 +113,9 @@ function createInitialMockStore(): Record<TierListCategory, TierListCategoryData
           city: 'Onomichi → Imabari',
           country: 'Japan',
           date: '2026-12-08',
-          tag: 'Activity',
+          tag: 'Outdoors',
           flag: '🚴',
-          subtitle: 'Activity',
+          subtitle: 'Outdoors',
           details: 'Island-hopping ride over the Seto Inland Sea.',
           createdAt: 1,
         },
@@ -132,15 +132,15 @@ function createInitialMockStore(): Record<TierListCategory, TierListCategoryData
           createdAt: 2,
         },
         {
-          id: 'exp-eiger-trail',
-          title: 'Hiking the Eiger Trail',
-          city: 'Grindelwald',
-          country: 'Switzerland',
-          date: '2026-09-06',
-          tag: 'Nature',
-          flag: '🏔️',
-          subtitle: 'Nature',
-          details: 'Traverse right beneath the north face of the Eiger.',
+          id: 'exp-national-museum',
+          title: 'Tokyo National Museum',
+          city: 'Tokyo',
+          country: 'Japan',
+          date: '2026-12-16',
+          tag: 'Museum',
+          flag: '🏛️',
+          subtitle: 'Museum',
+          details: 'Japanese art, armor, and ceramics in Ueno Park.',
           createdAt: 3,
         },
         {
@@ -386,7 +386,7 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.getByRole('tab', { name: /Experiences/ }).click();
     await expect(page.getByTestId('tier-board-card')).toHaveCount(store.experiences.items.length);
     await expect(page.getByTestId('tier-board-card').nth(0)).toContainText('Onomichi → Imabari');
-    await expect(page.getByTestId('tier-board-card').nth(0)).not.toContainText('Activity');
+    await expect(page.getByTestId('tier-board-card').nth(0)).not.toContainText('Outdoors');
     await expect(page.getByTestId('tier-board-card').nth(1)).toContainText('Chaozhou');
     await expect(page.getByTestId('tier-board-card').nth(1)).not.toContainText('Food');
 
@@ -568,7 +568,9 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
       'aria-pressed',
       'true'
     );
+    await expect(filterBar.getByRole('button', { name: /^Outdoors/ })).toContainText('1');
     await expect(filterBar.getByRole('button', { name: /^Food/ })).toContainText('2');
+    await expect(filterBar.getByRole('button', { name: /^Museum/ })).toContainText('1');
     await expect(filterBar.getByRole('button', { name: /^Untagged/ })).toContainText('1');
     await expect(filterBar.getByRole('button', { name: /^Stay/ })).toHaveCount(0);
 

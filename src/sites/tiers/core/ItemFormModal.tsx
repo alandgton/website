@@ -329,6 +329,16 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                     </button>
                   );
                 })}
+                {tag && !(EXPERIENCE_TAGS as readonly string[]).includes(tag) && (
+                  <button
+                    type="button"
+                    onClick={() => setTag('')}
+                    title="Current custom or legacy tag (click to clear)"
+                    className="rounded-lg border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-xs font-mono text-amber-200 transition"
+                  >
+                    {tag} ×
+                  </button>
+                )}
               </div>
             </div>
           )}
