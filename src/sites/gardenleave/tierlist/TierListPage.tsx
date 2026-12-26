@@ -27,6 +27,10 @@ import {
 import { exportTierBoardPng } from '../../tiers/core/exportPng';
 import { ItemFormModal, ItemFormValues } from '../../tiers/core/ItemFormModal';
 import { LiveRankedList } from '../../tiers/core/LiveRankedList';
+import {
+  MethodologyFooterButton,
+  MethodologyModal,
+} from '../../tiers/core/MethodologyModal';
 import { DistributionControls, QuotaStrip } from '../../tiers/core/QuotaStrip';
 import { TierBoard } from '../../tiers/core/TierBoard';
 import {
@@ -93,6 +97,7 @@ export const TierListPage: React.FC = () => {
   const [showCurveExplorer, setShowCurveExplorer] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
   const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
+  const [isMethodologyOpen, setIsMethodologyOpen] = useState<boolean>(false);
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
@@ -1043,14 +1048,23 @@ export const TierListPage: React.FC = () => {
             onDeleteItem={isEditMode ? handleDeleteItem : undefined}
           />
         )}
+
+        <MethodologyFooterButton onClick={() => setIsMethodologyOpen(true)} />
       </main>
 
       <InspectItemSheet
         assignments={computed.assignments}
         inspectedIndex={inspectedIndex}
         contextLabel={activeTagLabel}
-        disableKeyboardNav={isItemModalOpen || isUnlockOpen || isRevisionsOpen}
+        disableKeyboardNav={
+          isItemModalOpen || isUnlockOpen || isRevisionsOpen || isMethodologyOpen
+        }
         onSelectId={setInspectedItemId}
+      />
+
+      <MethodologyModal
+        isOpen={isMethodologyOpen}
+        onClose={() => setIsMethodologyOpen(false)}
       />
 
       <UnlockModal

@@ -23,6 +23,7 @@ import {
 import { exportTierBoardPng } from './core/exportPng';
 import { ItemFormModal, ItemFormValues } from './core/ItemFormModal';
 import { LiveRankedList } from './core/LiveRankedList';
+import { MethodologyFooterButton, MethodologyModal } from './core/MethodologyModal';
 import { DistributionControls, QuotaStrip } from './core/QuotaStrip';
 import { TierBoard } from './core/TierBoard';
 import {
@@ -55,6 +56,7 @@ export const TiersApp: React.FC = () => {
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<RankedItem | null>(null);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [isMethodologyOpen, setIsMethodologyOpen] = useState(false);
 
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -550,9 +552,15 @@ export const TiersApp: React.FC = () => {
             }}
           />
         )}
+
+        <MethodologyFooterButton onClick={() => setIsMethodologyOpen(true)} />
       </main>
 
       {/* Modals */}
+      <MethodologyModal
+        isOpen={isMethodologyOpen}
+        onClose={() => setIsMethodologyOpen(false)}
+      />
       <ItemFormModal
         isOpen={isItemModalOpen}
         editingItem={editingItem}

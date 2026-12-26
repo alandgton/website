@@ -362,6 +362,16 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Desktop (1280x
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
+    // Methodology button at the bottom opens the rationale & manifesto modal
+    await page.getByTestId('methodology-trigger').click();
+    const methodologyDialog = page.getByRole('dialog', { name: 'Methodology' });
+    await expect(methodologyDialog).toBeVisible();
+    await expect(methodologyDialog).toContainText('Ranked List');
+    await expect(methodologyDialog).toContainText('Tier Board');
+    await expect(methodologyDialog).toContainText('Statistical Curves');
+    await page.keyboard.press('Escape');
+    await expect(methodologyDialog).toHaveCount(0);
+
     // Toggle to Ranked List view
     await page.getByRole('button', { name: 'Ranked List' }).click();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();
@@ -694,6 +704,14 @@ test.describe('Garden Leave Tier List (/gardenleave/tierlist) — Mobile (360x74
     await expect(page.getByRole('dialog', { name: 'Grindelwald' })).toBeVisible();
     await page.getByRole('button', { name: 'Close details' }).tap();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Methodology button opens mobile bottom sheet with zero overflow
+    await page.getByTestId('methodology-trigger').tap();
+    const mobileMethodology = page.getByRole('dialog', { name: 'Methodology' });
+    await expect(mobileMethodology).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await mobileMethodology.getByRole('button', { name: 'Close methodology' }).tap();
+    await expect(mobileMethodology).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Ranked List' }).tap();
     await expect(page.getByTestId('showcase-ranked-list')).toBeVisible();

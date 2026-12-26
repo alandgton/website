@@ -55,6 +55,16 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Desktop (1280x800)', (
     await expect(page.getByRole('heading', { name: 'Tier List Ranker' })).toBeVisible();
     await expect(page.getByTestId('empty-state')).toBeVisible();
     await expect(page.locator('header a[href="/"]')).toHaveCount(0);
+
+    await page.getByTestId('methodology-trigger').click();
+    const methodologyDialog = page.getByRole('dialog', { name: 'Methodology' });
+    await expect(methodologyDialog).toBeVisible();
+    await expect(methodologyDialog).toContainText('Ranked List');
+    await expect(methodologyDialog).toContainText('Tier Board');
+    await expect(methodologyDialog).toContainText('Statistical Curves');
+    await methodologyDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(methodologyDialog).toHaveCount(0);
+
     expect(errors).toEqual([]);
   });
 
@@ -346,6 +356,14 @@ test.describe('Statistical Tier List Ranker (/tiers/) — Mobile (390x844, touch
     await page.getByRole('button', { name: 'Tier Board' }).tap();
     await expect(page.getByTestId('tier-board')).toBeVisible();
     await expectNoHorizontalOverflow(page);
+
+    // Methodology modal renders cleanly on mobile with zero overflow
+    await page.getByTestId('methodology-trigger').tap();
+    const mobileMethodology = page.getByRole('dialog', { name: 'Methodology' });
+    await expect(mobileMethodology).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await mobileMethodology.getByRole('button', { name: 'Close methodology' }).tap();
+    await expect(mobileMethodology).toHaveCount(0);
 
     expect(errors).toEqual([]);
   });
