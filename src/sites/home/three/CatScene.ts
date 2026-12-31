@@ -33,7 +33,7 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
 
 /**
  * Self-contained Three.js scene controller for interactive /home/ cats.
- * Reuses a single WebGLRenderer/context across Candy <-> Gilbert switches,
+ * Reuses a single WebGLRenderer/context across cat tab switches,
  * handles studio lighting, raycast proxy petting, turntable orbit, spring-damped
  * feline animation, pooled visual feedback, and full GPU resource disposal.
  */

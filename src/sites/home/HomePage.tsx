@@ -53,7 +53,7 @@ function resolveInitialCatId(cats: HomeCatConfig[]): CatId {
 }
 
 /**
- * Alan Ton @ Home — Minimal personal profile card and interactive 3D cats (Candy & Gilbert)
+ * Alan Ton @ Home — Minimal personal profile card and interactive 3D cats (Candy, Gilbert & Yumi)
  * matching the site's dark slate/sky aesthetic.
  */
 export const HomePage: React.FC<HomePageProps> = ({

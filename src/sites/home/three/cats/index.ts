@@ -22,6 +22,9 @@ export async function loadCatDefinition(catId: CatId): Promise<CatDefinition> {
   if (catId === 'gilbert') {
     const mod = await import('./gilbert');
     def = mod.GILBERT_CAT_DEFINITION;
+  } else if (catId === 'yumi') {
+    const mod = await import('./yumi');
+    def = mod.YUMI_CAT_DEFINITION;
   } else {
     const mod = await import('./candy');
     def = mod.CANDY_CAT_DEFINITION;

@@ -21,7 +21,7 @@ export interface CatCoatPalette {
   cushionAccent: string;
 }
 
-export type CatId = 'candy' | 'gilbert';
+export type CatId = 'candy' | 'gilbert' | 'yumi';
 
 export interface HomeCatConfig {
   /** Stable identifier used for tab state, URL deep-linking, and 3D coat selection. */
@@ -104,6 +104,36 @@ export const GILBERT_CAT_CONFIG: HomeCatConfig = {
   },
 };
 
-export const HOME_CATS: HomeCatConfig[] = [CANDY_CAT_CONFIG, GILBERT_CAT_CONFIG];
+/**
+ * Declarative configuration for Yumi (medium ginger mackerel tabby shorthair cat on /home/).
+ */
+export const YUMI_CAT_CONFIG: HomeCatConfig = {
+  id: 'yumi',
+  name: 'Yumi',
+  coatLabel: 'Orange Tabby',
+  swatchColors: ['#f6ede1', '#e49240', '#b65817'],
+  desktopHint: 'Stroke over Yumi to pet · Drag outside to orbit',
+  touchHint: 'Stroke to pet · Drag outside to rotate',
+  palette: {
+    cream: '#f6ede1',
+    creamShadow: '#e4cfb5',
+    gingerDeep: '#b65817',
+    charcoal: '#8d3e10',
+    charcoalDeep: '#6d2c09',
+    charcoalHighlight: '#efaa5e',
+    nosePink: '#df8b8a',
+    earPink: '#e4a9a2',
+    eyeOuter: '#7a8a4b',
+    eyeInner: '#d8dc92',
+    cushionBase: '#383b43',
+    cushionAccent: '#4f535d',
+  },
+};
+
+export const HOME_CATS: HomeCatConfig[] = [
+  CANDY_CAT_CONFIG,
+  GILBERT_CAT_CONFIG,
+  YUMI_CAT_CONFIG,
+];
 
 export const DEFAULT_HOME_CAT_ID: CatId = 'candy';

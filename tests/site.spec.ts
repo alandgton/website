@@ -296,7 +296,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     expect(errors).toEqual([]);
   });
 
-  test('home page defaults to Candy tab and switches cleanly to interactive Gilbert tab and back', async ({
+  test('home page defaults to Candy tab and switches cleanly across Gilbert, Yumi, and back', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -305,9 +305,11 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
 
     const candyTab = page.getByRole('tab', { name: 'Candy' });
     const gilbertTab = page.getByRole('tab', { name: 'Gilbert' });
+    const yumiTab = page.getByRole('tab', { name: 'Yumi' });
 
     await expect(candyTab).toHaveAttribute('aria-selected', 'true');
     await expect(gilbertTab).toHaveAttribute('aria-selected', 'false');
+    await expect(yumiTab).toHaveAttribute('aria-selected', 'false');
 
     const candyCard = page.getByRole('region', { name: /Candy — Interactive Calico Cat/ });
     await expect(candyCard).toHaveAttribute('data-cat-id', 'candy');
@@ -334,6 +336,7 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await gilbertTab.click();
     await expect(gilbertTab).toHaveAttribute('aria-selected', 'true');
     await expect(candyTab).toHaveAttribute('aria-selected', 'false');
+    await expect(yumiTab).toHaveAttribute('aria-selected', 'false');
     await expect(page).toHaveURL(/\/home\/\?cat=gilbert$/);
 
     const gilbertCard = page.getByRole('region', { name: /Gilbert — Interactive Bicolor Cat/ });
@@ -350,6 +353,45 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     });
     expect(sawGilbertLoading).toBe(true);
     await verifyCatPetAndOrbit(page, gilbertCard);
+
+    // Observe that switching to Yumi paints the "Waking up Yumi…" loading screen before ready
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__yumiLoadingSeen = false;
+      const main = document.querySelector('main');
+      if (!main) return;
+      const check = () => {
+        const card = main.querySelector('[data-cat-id="yumi"][data-cat-state="loading"]');
+        const overlay = card?.querySelector('[data-testid="cat-loading-overlay"]');
+        if (card && overlay?.textContent?.includes('Waking up Yumi…')) {
+          (window as unknown as Record<string, unknown>).__yumiLoadingSeen = true;
+        }
+      };
+      const obs = new MutationObserver(check);
+      obs.observe(main, { childList: true, subtree: true, attributes: true });
+      (window as unknown as Record<string, unknown>).__yumiLoadingObs = obs;
+    });
+
+    // Switch to Yumi tab
+    await yumiTab.click();
+    await expect(yumiTab).toHaveAttribute('aria-selected', 'true');
+    await expect(gilbertTab).toHaveAttribute('aria-selected', 'false');
+    await expect(candyTab).toHaveAttribute('aria-selected', 'false');
+    await expect(page).toHaveURL(/\/home\/\?cat=yumi$/);
+
+    const yumiCard = page.getByRole('region', { name: /Yumi — Interactive Orange Tabby Cat/ });
+    await expect(yumiCard).toHaveAttribute('data-cat-id', 'yumi');
+    await expect(yumiCard.getByRole('heading', { name: 'Yumi' })).toBeVisible();
+    await expect(yumiCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+    const sawYumiLoading = await page.evaluate(() => {
+      const w = window as unknown as {
+        __yumiLoadingSeen?: boolean;
+        __yumiLoadingObs?: MutationObserver;
+      };
+      w.__yumiLoadingObs?.disconnect();
+      return Boolean(w.__yumiLoadingSeen);
+    });
+    expect(sawYumiLoading).toBe(true);
+    await verifyCatPetAndOrbit(page, yumiCard);
 
     // Switching back to Candy removes ?cat query param and loads Candy again
     await candyTab.click();
@@ -374,6 +416,27 @@ test.describe('alanton.at — Landing, Home & Document Titles', () => {
     await expect(gilbertTab).toHaveAttribute('aria-selected', 'true');
     await expect(gilbertCard).toHaveAttribute('data-cat-id', 'gilbert');
     await expect(gilbertCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasOverflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('home page supports ?cat=yumi deep-link on narrow mobile without horizontal overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const errors = trackRuntimeErrors(page);
+    await page.goto('/home/?cat=yumi');
+
+    const yumiTab = page.getByRole('tab', { name: 'Yumi' });
+    const yumiCard = page.getByRole('region', { name: /Yumi — Interactive Orange Tabby Cat/ });
+
+    await expect(yumiTab).toHaveAttribute('aria-selected', 'true');
+    await expect(yumiCard).toHaveAttribute('data-cat-id', 'yumi');
+    await expect(yumiCard).toHaveAttribute('data-cat-state', 'ready', { timeout: 10_000 });
 
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
